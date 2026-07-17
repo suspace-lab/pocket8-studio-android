@@ -1,0 +1,34 @@
+# Android Studio and machine-local configuration
+.gradle/
+.idea/
+*.iml
+local.properties
+keystore.properties
+secrets.properties
+
+# Build and native intermediates
+**/build/
+.cxx/
+.externalNativeBuild/
+captures/
+
+# JavaScript dependencies and reports
+node_modules/
+coverage/
+
+# Signing material and environment secrets
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+.env
+.env.*
+
+# Local QA output
+bass.wav
+
+# Operating-system files
+.DS_Store
+Thumbs.db
+

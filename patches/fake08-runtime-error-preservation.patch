@@ -1,0 +1,34 @@
+diff --git a/source/vm.cpp b/source/vm.cpp
+--- a/source/vm.cpp
++++ b/source/vm.cpp
+@@ -465,8 +465,13 @@ bool Vm::LoadCart(std::string filename, bool loadBiosOnFail){
+     auto cartDir = _host->getCartDirectory();
+     Cart *cart = new Cart(filename, cartDir);
+     Logger_Write("Cart Constructor called\n");
+ 
+-    _cartLoadError = cart->LoadError;
++    // The default cart is also FAKE-08's runtime-error screen. Preserve the
++    // error that caused us to load it; its own Cart has no LoadError and must
++    // not erase the diagnostic before the BIOS can display or report it.
++    if (filename != DefaultCartName || !cart->LoadError.empty()) {
++        _cartLoadError = cart->LoadError;
++    }
+ 
+     // If cart has a load error (file not found, etc.), load default cart with error
+     if (cart->LoadError.length() > 0) {
+diff --git a/source/p8GlobalLuaFunctions.h b/source/p8GlobalLuaFunctions.h
+--- a/source/p8GlobalLuaFunctions.h
++++ b/source/p8GlobalLuaFunctions.h
+@@ -624,9 +624,9 @@ function __z8_tick()
+         __z8_stopped = false -- FIXME: what now?
+     elseif not ret then
+         printh(tostr(err))
+-        -- Return to menu on error
+-        __loaddefaultcart()
+-        return -1
++        -- Let the host retain the original Lua diagnostic (including its line
++        -- number) before it switches to the default cart error screen.
++        error(err or "Error in cart execution", 0)
+     end
+     return 0
+ end

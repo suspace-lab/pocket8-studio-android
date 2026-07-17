@@ -1,0 +1,201 @@
+plugins {
+    id "com.android.application"
+}
+
+dependencies {
+    implementation "com.android.billingclient:billing:9.1.0"
+    testImplementation "junit:junit:4.13.2"
+}
+
+configurations.configureEach {
+    resolutionStrategy.force "org.jetbrains.kotlin:kotlin-stdlib:1.8.22",
+            "org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.22",
+            "org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.22"
+}
+
+android {
+    namespace "com.pocket8.studio"
+    compileSdk 36
+    ndkVersion "27.2.12479018"
+
+    defaultConfig {
+        applicationId "com.pocket8.studio"
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName "0.1.0"
+
+        externalNativeBuild {
+            ndkBuild {
+                arguments "NDK_APPLICATION_MK:=src/main/jni/Application.mk"
+                abiFilters "arm64-v8a", "x86_64"
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            debuggable true
+        }
+        release {
+            minifyEnabled false
+            ndk { debugSymbolLevel "SYMBOL_TABLE" }
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+        }
+    }
+
+    externalNativeBuild {
+        ndkBuild {
+            path file("src/main/jni/Android.mk")
+        }
+    }
+
+    sourceSets {
+        main.assets.srcDirs = ["src/main/assets"]
+    }
+
+    packaging {
+        jniLibs.useLegacyPackaging = false
+        resources.excludes += ["META-INF/LICENSE*", "META-INF/NOTICE*"]
+    }
+}
+
+def fake08Directory = file("../third_party/fake08")
+def fake08Graphics = file("../third_party/fake08/source/graphics.cpp")
+def fake08Vm = file("../third_party/fake08/source/vm.cpp")
+def fake08VmHeader = file("../third_party/fake08/source/vm.h")
+def fake08LuaFunctions = file("../third_party/fake08/source/p8GlobalLuaFunctions.h")
+def fake08CommercialPatch = file("../patches/fake08-commercial-oval.patch")
+def fake08RuntimeErrorPatch = file("../patches/fake08-runtime-error-preservation.patch")
+def fake08HtmlCartdataPatch = file("../patches/fake08-html-cartdata-flush.patch")
+def htmlExportRuntime = file("src/main/assets/html-export/fake08-runtime.js")
+def htmlExportRuntimeSha256 = "041ae1cabe76a827099dfd403e862d0796b0b1c4a3b46f56bdd68099860a518d"
+
+tasks.register("prepareFake08CommercialPatch") {
+    group = "build setup"
+    description = "Applies the independently implemented oval rasterizer to the pinned FAKE-08 source."
+    inputs.file(fake08CommercialPatch)
+    outputs.file(fake08Graphics)
+    outputs.upToDateWhen {
+        fake08Graphics.isFile() && fake08Graphics.getText("UTF-8").contains("Independent scan-conversion implementation")
+    }
+    doLast {
+        if (!fake08Graphics.isFile()) {
+            throw new GradleException("FAKE-08 submodule is missing. Run: git submodule update --init --recursive")
+        }
+        def source = fake08Graphics.getText("UTF-8")
+        if (!source.contains("Independent scan-conversion implementation")) {
+            exec {
+                workingDir(fake08Directory)
+                commandLine("git", "apply", fake08CommercialPatch.absolutePath)
+            }
+        }
+        if (!fake08Graphics.getText("UTF-8").contains("Independent scan-conversion implementation")) {
+            throw new GradleException("Commercial FAKE-08 oval replacement was not applied")
+        }
+    }
+}
+
+tasks.register("prepareFake08RuntimeErrorPatch") {
+    group = "build setup"
+    description = "Preserves FAKE-08 runtime diagnostics while switching to its error screen."
+    inputs.file(fake08RuntimeErrorPatch)
+    outputs.files(fake08Vm, fake08LuaFunctions)
+    outputs.upToDateWhen {
+        fake08Vm.isFile() && fake08LuaFunctions.isFile() &&
+                fake08Vm.getText("UTF-8").contains("The default cart is also FAKE-08's runtime-error screen") &&
+                fake08LuaFunctions.getText("UTF-8").contains("Let the host retain the original Lua diagnostic")
+    }
+    doLast {
+        if (!fake08Vm.isFile()) {
+            throw new GradleException("FAKE-08 submodule is missing. Run: git submodule update --init --recursive")
+        }
+        def source = fake08Vm.getText("UTF-8")
+        def luaSource = fake08LuaFunctions.getText("UTF-8")
+        if (!source.contains("The default cart is also FAKE-08's runtime-error screen") ||
+                !luaSource.contains("Let the host retain the original Lua diagnostic")) {
+            exec {
+                workingDir(fake08Directory)
+                commandLine("git", "apply", fake08RuntimeErrorPatch.absolutePath)
+            }
+        }
+        if (!fake08Vm.getText("UTF-8").contains("The default cart is also FAKE-08's runtime-error screen") ||
+                !fake08LuaFunctions.getText("UTF-8").contains("Let the host retain the original Lua diagnostic")) {
+            throw new GradleException("FAKE-08 runtime error preservation patch was not applied")
+        }
+    }
+}
+
+tasks.register("prepareFake08HtmlCartdataPatch") {
+    group = "build setup"
+    description = "Adds an explicit FAKE-08 cartdata flush hook for persistent HTML exports."
+    inputs.file(fake08HtmlCartdataPatch)
+    outputs.files(fake08Vm, fake08VmHeader)
+    outputs.upToDateWhen {
+        fake08Vm.isFile() && fake08VmHeader.isFile() &&
+                fake08Vm.getText("UTF-8").contains("void Vm::FlushCartData()") &&
+                fake08VmHeader.getText("UTF-8").contains("void FlushCartData();")
+    }
+    doLast {
+        if (!fake08Vm.isFile()) {
+            throw new GradleException("FAKE-08 submodule is missing. Run: git submodule update --init --recursive")
+        }
+        if (!fake08Vm.getText("UTF-8").contains("void Vm::FlushCartData()") ||
+                !fake08VmHeader.getText("UTF-8").contains("void FlushCartData();")) {
+            exec {
+                workingDir(fake08Directory)
+                commandLine("git", "apply", fake08HtmlCartdataPatch.absolutePath)
+            }
+        }
+        if (!fake08Vm.getText("UTF-8").contains("void Vm::FlushCartData()") ||
+                !fake08VmHeader.getText("UTF-8").contains("void FlushCartData();")) {
+            throw new GradleException("FAKE-08 HTML cartdata flush patch was not applied")
+        }
+    }
+}
+
+tasks.register("verifyNoOfficialRuntime") {
+    group = "verification"
+    description = "Fails if proprietary official PICO-8 web runtime artifacts enter the Android project."
+    doLast {
+        def forbiddenNames = ["pico8.js", "pico8.wasm", "pico8_emscripten.js", "pico8.html"]
+        def forbiddenRoots = [file("src"), file("../dist")]
+        def hits = []
+        forbiddenRoots.findAll { it.exists() }.each { root ->
+            fileTree(root).visit { item ->
+                if (!item.directory && forbiddenNames.contains(item.file.name.toLowerCase())) {
+                    hits << item.file
+                }
+            }
+        }
+        if (!hits.isEmpty()) {
+            throw new GradleException("Official runtime artifacts are forbidden in Android builds: ${hits}")
+        }
+    }
+}
+
+tasks.register("verifyHtmlExportRuntime") {
+    group = "verification"
+    description = "Verifies that the offline FAKE-08 WebAssembly export runtime is bundled."
+    inputs.file(htmlExportRuntime)
+    doLast {
+        if (!htmlExportRuntime.isFile() || htmlExportRuntime.length() < 100_000) {
+            throw new GradleException("HTML export runtime is missing. Run: sh tools/html-export/build-runtime.sh")
+        }
+        def source = htmlExportRuntime.getText("US-ASCII")
+        if (!source.contains("base64Decode") || !source.contains("Module[\"_web_frame\"]") ||
+                !source.contains("Module[\"_web_flush_cartdata\"]") ||
+                !source.contains("Module[\"IDBFS\"]")) {
+            throw new GradleException("HTML export runtime is incomplete or was built with the wrong settings")
+        }
+        def digest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(htmlExportRuntime.bytes).encodeHex().toString()
+        if (digest != htmlExportRuntimeSha256) {
+            throw new GradleException("HTML export runtime hash changed: ${digest}. Audit the output and update the pinned hash deliberately.")
+        }
+    }
+}
+
+tasks.named("preBuild").configure {
+    dependsOn("prepareFake08CommercialPatch", "prepareFake08RuntimeErrorPatch", "prepareFake08HtmlCartdataPatch", "verifyNoOfficialRuntime", "verifyHtmlExportRuntime")
+}

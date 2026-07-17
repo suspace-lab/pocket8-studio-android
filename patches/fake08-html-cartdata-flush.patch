@@ -1,0 +1,29 @@
+diff --git a/source/vm.cpp b/source/vm.cpp
+index 03acd6d..c705f07 100644
+--- a/source/vm.cpp
++++ b/source/vm.cpp
+@@ -619,6 +619,12 @@ void Vm::deserializeCartDataToMemory(std::string cartDataStr) {
+     }
+ }
+ 
++void Vm::FlushCartData() {
++    if (_currentCartdataKey.length() > 0) {
++        _host->saveCartData(_currentCartdataKey, getSerializedCartData());
++    }
++}
++
+ bool Vm::Step(){
+     _picoFrameCount++;
+     bool ret = false;
+diff --git a/source/vm.h b/source/vm.h
+index 76cf0fa..48edb8a 100644
+--- a/source/vm.h
++++ b/source/vm.h
+@@ -114,6 +114,7 @@ public:
+ 
+     std::string getSerializedCartData();
+     void deserializeCartDataToMemory(std::string cartDataStr);
++    void FlushCartData();
+ 
+     uint8_t vm_peek(int addr);
+     int16_t vm_peek2(int addr);

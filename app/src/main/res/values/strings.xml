@@ -1,0 +1,9 @@
+<resources>
+    <string name="action_restart">Restart</string>
+    <string name="action_run">Run</string>
+    <string name="action_stop">Stop</string>
+    <string name="status_png">png resources imported</string>
+    <string name="status_restarted">restarted</string>
+    <string name="status_running">running</string>
+    <string name="status_saved">saved</string>
+</resources>

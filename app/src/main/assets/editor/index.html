@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>Pocket-8 editor surface</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main id="mode-content">
+    <section class="tool active code-tool" data-tool="code" aria-label="Code editor">
+      <div id="code" aria-label="Lua source editor"></div>
+    </section>
+
+    <section class="tool resource-tool" data-tool="sprite" aria-label="Sprite editor">
+      <div class="resource-header">
+        <div class="stepper"><button id="sprite-prev" aria-label="Previous sprite">‹</button><strong id="sprite-id-label">Sprite 1</strong><button id="sprite-next" aria-label="Next sprite">›</button></div>
+        <label class="select-field"><span>Bank</span><select id="sprite-bank" aria-label="Sprite bank"></select></label>
+      </div>
+      <div class="sprite-workspace">
+        <canvas id="sprite-canvas" width="128" height="128" aria-label="Sprite pixel grid"></canvas>
+        <div id="palette" aria-label="PICO-8 palette"></div>
+      </div>
+      <div class="tool-row sprite-tools" role="toolbar" aria-label="Sprite drawing tools">
+        <select id="sprite-tool" aria-label="Sprite tool"><option value="pen">Pencil</option><option value="eraser">Erase</option><option value="fill">Fill</option></select>
+        <button id="sprite-undo">Undo</button><button id="sprite-clear">Clear</button>
+        <button id="sprite-flip-h" title="Flip horizontally">Flip X</button><button id="sprite-flip-v" title="Flip vertically">Flip Y</button>
+        <button id="sprite-rotate" title="Rotate clockwise">Rotate</button><label class="toggle"><input id="mirror" type="checkbox"> Mirror</label>
+      </div>
+      <div class="panel-label">Sprite bank</div>
+      <div id="sprite-slots" class="slot-grid" aria-label="Sprite slots"></div>
+    </section>
+
+    <section class="tool resource-tool" data-tool="map" aria-label="Map editor">
+      <div class="tool-row">
+        <label class="field">Tile <input id="tile-id" type="number" min="0" max="255" value="1"></label>
+        <select id="map-tool" aria-label="Map tool"><option value="draw">Draw</option><option value="fill">Fill</option><option value="pick">Pick</option></select>
+        <label class="field">X <input id="map-x" type="number" min="0" max="112" value="0"></label>
+        <label class="field">Y <input id="map-y" type="number" min="0" max="48" value="0"></label>
+        <button id="map-undo">Undo</button>
+      </div>
+      <canvas id="map-canvas" width="128" height="128" aria-label="Map editor canvas"></canvas>
+      <div id="tile-picker" aria-label="Tile picker"></div>
+      <div class="warning">Map rows 32–63 share cartridge memory with the lower sprite graphics. Editing them can overwrite sprites.</div>
+    </section>
+
+    <section class="tool resource-tool" data-tool="flags" aria-label="Sprite flags editor">
+      <div class="tool-row"><label class="select-field"><span>Sprite</span><select id="flag-sprite"></select></label><strong id="flag-value" class="value-pill">0x00</strong></div>
+      <div id="flags-grid" class="choice-grid" aria-label="Sprite flags"></div>
+      <div class="hint">The eight bits read by <code>fget()</code>, stored directly in <code>__gff__</code>.</div>
+    </section>
+
+    <section class="tool resource-tool" data-tool="sfx" aria-label="Sound effect editor">
+      <div class="tool-row">
+        <label class="select-field"><span>SFX</span><select id="sfx-id"></select></label>
+        <label class="field">Speed <input id="sfx-speed" type="number" min="1" max="255" value="1"></label>
+        <label class="field">Loop <input id="sfx-loop-start" type="number" min="0" max="31" value="0"> – <input id="sfx-loop-end" type="number" min="0" max="31" value="0"></label>
+      </div>
+      <div class="note-head"><span>#</span><span>Pitch</span><span>Wave</span><span>Vol</span><span>FX</span></div>
+      <div id="sfx-notes" class="notes" aria-label="SFX notes"></div>
+      <div class="hint">Pitch 0–63, waveform 0–15, volume/effect 0–7. Audio preview remains a follow-up.</div>
+    </section>
+
+    <section class="tool resource-tool" data-tool="music" aria-label="Music editor">
+      <div class="tool-row"><label class="select-field"><span>Pattern</span><select id="music-pattern"></select></label></div>
+      <div id="music-flags" class="choice-grid" aria-label="Music pattern flags"></div>
+      <div id="music-channels" class="music-channels" aria-label="Music channels"></div>
+      <div class="hint">Each enabled channel plays one SFX; flags control loop start, loop end and stop. Audio preview remains a follow-up.</div>
+    </section>
+
+    <section class="tool resource-tool" data-tool="label" aria-label="Cartridge label editor">
+      <div class="tool-row"><select id="label-tool" aria-label="Label tool"><option value="pen">Pencil</option><option value="eraser">Erase</option><option value="fill">Fill</option></select><button id="label-undo">Undo</button><button id="label-clear">Clear</button></div>
+      <canvas id="label-canvas" width="128" height="128" aria-label="Cartridge label canvas"></canvas>
+      <div id="label-palette" aria-label="Label palette"></div>
+      <div class="hint">The label is stored in <code>__label__</code> and preserved on save.</div>
+    </section>
+  </main>
+  <div id="editor-announcer" class="sr-only" aria-live="polite"></div>
+  <script src="cart-core.js"></script>
+  <script src="codemirror.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

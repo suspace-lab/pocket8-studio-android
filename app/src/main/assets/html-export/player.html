@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>{{TITLE}}</title>
+<style>
+  :root{color-scheme:dark;--bg:#11101a;--panel:#1d1a2a;--ink:#f5efff;--muted:#aaa2b8;--blue:#55a8f5;--pink:#ec75a6}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;min-height:100dvh;background:var(--bg);color:var(--ink);font:15px system-ui,sans-serif;display:grid;place-items:center;overscroll-behavior:none}
+  main{width:min(100%,720px);min-height:100dvh;padding:max(16px,env(safe-area-inset-top)) 16px max(18px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px;align-items:center}
+  header{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px}
+  h1{font-size:17px;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #status{color:var(--muted);font-size:12px;white-space:nowrap}
+  .screen{position:relative;width:min(100%,calc(100dvh - 330px),512px);aspect-ratio:1;background:#000;border-radius:12px;overflow:hidden;box-shadow:0 10px 40px #0008}
+  canvas{width:100%;height:100%;display:block;image-rendering:pixelated}
+  #start{position:absolute;inset:0;border:0;background:#090811cc;color:white;font:700 18px system-ui;cursor:pointer}
+  .controls{margin-top:auto;width:min(100%,560px);display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:24px;touch-action:none;user-select:none}
+  .dpad{justify-self:start;width:min(44vw,210px);aspect-ratio:1;display:grid;grid:repeat(3,1fr)/repeat(3,1fr);gap:5px}
+  .actions{justify-self:end;display:grid;grid-template-columns:repeat(2,min(20vw,94px));grid-template-rows:repeat(2,min(20vw,94px));align-items:center}
+  .key{border:0;color:white;background:#373247;font:700 24px system-ui;min-width:44px;min-height:44px;touch-action:none}
+  .dpad .key{border-radius:14px}.up{grid-area:1/2}.left{grid-area:2/1}.right{grid-area:2/3}.down{grid-area:3/2}
+  .pause{grid-area:1/1;border-radius:50%;background:#c8c8d0;color:#312d3a;font-size:18px;align-self:end}.o{grid-area:2/1;border-radius:50%;background:var(--pink);font-size:30px}.x{grid-area:1/2;border-radius:50%;background:var(--blue);font-size:30px}
+  .key.active{filter:brightness(.72);transform:scale(.96)}
+  footer{color:var(--muted);font-size:11px;text-align:center;line-height:1.4}footer a{color:#b9d8ff}details{margin-top:8px}details pre{max-height:38vh;overflow:auto;text-align:left;white-space:pre-wrap;background:#0b0a11;padding:10px;border-radius:8px}
+  @media (orientation:landscape) and (max-height:620px){main{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto 1fr auto;align-content:center}.screen{width:min(70vh,480px);grid-area:1/1/4}.controls{margin:0;grid-area:2/2}.controls{gap:12px}.dpad{width:min(34vw,190px)}header,footer{grid-column:2}}
+</style>
+</head>
+<body>
+<main>
+  <header><h1>{{TITLE}}</h1><span id="status">Loading…</span></header>
+  <div class="screen"><canvas id="screen" width="128" height="128"></canvas><button id="start" type="button">Tap to play</button></div>
+  <div class="controls" aria-label="Game controls">
+    <div class="dpad"><button class="key up" data-bit="2">▲</button><button class="key left" data-bit="0">◀</button><button class="key right" data-bit="1">▶</button><button class="key down" data-bit="3">▼</button></div>
+    <div class="actions"><button class="key pause" data-bit="6">Ⅱ</button><button class="key o" data-bit="4">O</button><button class="key x" data-bit="5">X</button></div>
+  </div>
+  <footer>Runs locally with <a href="https://github.com/jtothebell/fake-08">FAKE-08</a> (MIT). <span id="save-note">Save data is stored in this browser.</span> Clearing site data removes it. Unofficial; not affiliated with Lexaloffle Games.<details><summary>Open-source licenses</summary><pre>{{NOTICES}}</pre></details></footer>
+</main>
+<script>
+const cartBase64='{{CART_BASE64}}';
+const saveNamespace='{{SAVE_NAMESPACE}}',savePath='/save/'+saveNamespace;
+const statusNode=document.getElementById('status'),startButton=document.getElementById('start'),saveNote=document.getElementById('save-note');
+let ready=false,running=false,buttons=0,audioContext=null,audioTime=0,imageData=null,saveTick=0;
+var Module={noInitialRun:true,onRuntimeInitialized(){
+  function launch(persistent){
+    const pathBytes=new TextEncoder().encode(savePath),pathPointer=Module._malloc(pathBytes.length);Module.HEAPU8.set(pathBytes,pathPointer);Module._web_set_save_directory(pathPointer,pathBytes.length);Module._free(pathPointer);
+    Module._web_init();
+    const raw=atob(cartBase64),ptr=Module._malloc(raw.length),heap=Module.HEAPU8;
+    for(let i=0;i<raw.length;i++)heap[ptr+i]=raw.charCodeAt(i);
+    if(!Module._web_load(ptr,raw.length)){statusNode.textContent='Cartridge rejected';return;}
+    if(!persistent)saveNote.textContent='Persistent storage is unavailable; saves last only for this session.';
+    ready=true;statusNode.textContent=persistent?'Ready · saves on':'Ready · session saves';
+  }
+  try{
+    Module.FS.mkdir('/save');Module.FS.mkdir(savePath);
+    if(typeof indexedDB==='undefined')launch(false);
+    else{Module.FS.mount(Module.IDBFS,{autoPersist:true},savePath);Module.FS.syncfs(true,error=>launch(!error));}
+  }catch(error){launch(false);}
+}};
+{{RUNTIME_JS}}
+const canvas=document.getElementById('screen'),context=canvas.getContext('2d',{alpha:false});
+function draw(){
+  const source=Module.HEAPU16,offset=Module._web_video_ptr()>>>1;
+  if(!imageData)imageData=context.createImageData(128,128);
+  const out=imageData.data;
+  for(let i=0;i<16384;i++){const c=source[offset+i],p=i*4;out[p]=(c>>11)*255/31;out[p+1]=((c>>5)&63)*255/63;out[p+2]=(c&31)*255/31;out[p+3]=255;}
+  context.putImageData(imageData,0,0);
+}
+function playAudio(){
+  if(!audioContext||audioContext.state!=='running')return;
+  const count=Module._web_audio_count();if(count<2)return;
+  const input=Module.HEAP16,offset=Module._web_audio_ptr()>>>1,frames=count>>>1,buffer=audioContext.createBuffer(2,frames,22050);
+  const left=buffer.getChannelData(0),right=buffer.getChannelData(1);
+  for(let i=0;i<frames;i++){left[i]=input[offset+i*2]/32768;right[i]=input[offset+i*2+1]/32768;}
+  const source=audioContext.createBufferSource();source.buffer=buffer;source.connect(audioContext.destination);
+  const now=audioContext.currentTime;if(audioTime<now||audioTime>now+.2)audioTime=now+.025;source.start(audioTime);audioTime+=frames/22050;
+}
+function readError(){const heap=Module.HEAPU8,start=Module._web_error_ptr();let end=start;while(heap[end])end++;return new TextDecoder().decode(heap.subarray(start,end));}
+function persist(){if(ready)Module._web_flush_cartdata();}
+function tick(){if(!running)return;Module._web_set_buttons(buttons);Module._web_frame();draw();playAudio();if(++saveTick%120===0)persist();const error=readError();if(error){persist();statusNode.textContent=error;running=false;startButton.hidden=false;startButton.textContent='Return';return;}requestAnimationFrame(tick);}
+async function start(){if(!ready)return;audioContext=audioContext||new(window.AudioContext||window.webkitAudioContext)();await audioContext.resume();startButton.hidden=true;statusNode.textContent='Playing';if(!running){running=true;requestAnimationFrame(tick);}}
+startButton.addEventListener('click',start);
+const keyboard={ArrowLeft:0,ArrowRight:1,ArrowUp:2,ArrowDown:3,z:4,Z:4,c:4,C:4,x:5,X:5,v:5,V:5,Enter:6,p:6,P:6};
+function setKey(bit,down,node){buttons=down?buttons|(1<<bit):buttons&~(1<<bit);if(node)node.classList.toggle('active',down);}
+document.querySelectorAll('[data-bit]').forEach(node=>{const bit=+node.dataset.bit;node.addEventListener('pointerdown',event=>{event.preventDefault();node.setPointerCapture(event.pointerId);setKey(bit,true,node);start();});for(const type of ['pointerup','pointercancel','lostpointercapture'])node.addEventListener(type,()=>setKey(bit,false,node));});
+addEventListener('keydown',event=>{if(keyboard[event.key]!==undefined){event.preventDefault();setKey(keyboard[event.key],true);start();}});addEventListener('keyup',event=>{if(keyboard[event.key]!==undefined){event.preventDefault();setKey(keyboard[event.key],false);}});addEventListener('blur',()=>{buttons=0;document.querySelectorAll('.active').forEach(n=>n.classList.remove('active'));});
+addEventListener('pagehide',persist);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')persist();});
+</script>
+</body>
+</html>
