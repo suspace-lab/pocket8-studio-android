@@ -15,13 +15,11 @@ export function sanitizeLua(source) {
     const char = text[index];
     const next = text[index + 1];
     if (char === '-' && next === '-') {
-      const block = text.slice(index, index + 4) === '--[[';
       const start = index;
-      index += block ? 4 : 2;
-      if (block) {
-        while (index < text.length && text.slice(index, index + 2) !== ']]') index++;
-        index = Math.min(text.length, index + 2);
-      } else {
+      const longComment = longBracketRange(text, index + 2);
+      if (longComment) index = longComment.end;
+      else {
+        index += 2;
         while (index < text.length && text[index] !== '\n') index++;
       }
       for (let i = start; i < index; i++) if (output[i] !== '\n') output[i] = ' ';
@@ -48,9 +46,28 @@ export function sanitizeLua(source) {
       if (!closed) diagnostics.push(problem(text, start, Math.max(start + 1, index), 'error', 'Unclosed string literal'));
       continue;
     }
+    if (char === '[') {
+      const longString = longBracketRange(text, index);
+      if (longString) {
+        const start = index;
+        index = longString.end;
+        for (let i = start; i < index; i++) if (output[i] !== '\n') output[i] = ' ';
+        continue;
+      }
+    }
     index++;
   }
   return {text: output.join(''), diagnostics};
+}
+
+function longBracketRange(text, start) {
+  if (text[start] !== '[') return null;
+  let cursor = start + 1;
+  while (text[cursor] === '=') cursor++;
+  if (text[cursor] !== '[') return null;
+  const close = ']' + '='.repeat(cursor - start - 1) + ']';
+  const closeAt = text.indexOf(close, cursor + 1);
+  return {end: closeAt < 0 ? text.length : closeAt + close.length};
 }
 
 export function lineColumn(source, position) {
@@ -112,6 +129,28 @@ export function indexDocumentSymbols(source) {
   }
 
   return {functions, variables};
+}
+
+export function semanticHighlightSpans(source, apiNames = [], callbackNames = []) {
+  const text = String(source || '');
+  const clean = sanitizeLua(text).text;
+  const apis = new Set(apiNames);
+  const callbacks = new Set(callbackNames);
+  const cartFunctions = new Set(indexDocumentSymbols(text).functions.map(item => item.name));
+  const spans = [];
+  const identifiers = /[A-Za-z_]\w*/g;
+  let match;
+  while ((match = identifiers.exec(clean))) {
+    const name = match[0];
+    const before = clean.slice(Math.max(0, match.index - 16), match.index);
+    if (/[.:]\s*$/.test(before)) continue;
+    let kind = null;
+    if (callbacks.has(name)) kind = 'callback';
+    else if (cartFunctions.has(name)) kind = 'function';
+    else if (apis.has(name)) kind = 'api';
+    if (kind) spans.push({from: match.index, to: match.index + name.length, kind});
+  }
+  return spans;
 }
 
 export function countPico8Tokens(source) {

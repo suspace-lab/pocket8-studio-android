@@ -43,7 +43,7 @@ export const PICO8_API = [
   api('poke', 'poke(addr, value)', 'Write a byte to PICO-8 memory.', 'poke(${1:addr}, ${2:value})'),
 ];
 
-const CALLBACKS = ['_init', '_update', '_update60', '_draw'];
+export const PICO8_CALLBACKS = ['_init', '_update', '_update60', '_draw'];
 const SNIPPETS = [
   {label: '_init', type: 'snippet', signature: 'function _init() … end', detail: 'PICO-8 startup callback', documentation: 'Runs once when the cart starts.', snippet: 'function _init()\n  ${1}\nend'},
   {label: '_update', type: 'snippet', signature: 'function _update() … end', detail: 'PICO-8 30 fps update callback', documentation: 'Runs once per update at 30 fps.', snippet: 'function _update()\n  ${1}\nend'},
@@ -70,7 +70,7 @@ export class Pico8LanguageService {
       ...symbols.functions.map(item => ({label: item.name, type: 'function', signature: `${item.name}(${item.params.join(', ')})`, detail: 'Function in current cart', documentation: `Declared on line ${item.line}.`, apply: `${item.name}()`})),
       ...symbols.variables.map(item => ({label: item.name, type: 'variable', signature: item.name, detail: `${item.kind} in current cart`, documentation: `Declared on line ${item.line}.`, apply: item.name})),
     ];
-    const callbacks = CALLBACKS.map(label => ({label, type: 'function', signature: `${label}()`, detail: 'PICO-8 callback', documentation: 'Built-in cart lifecycle callback.', apply: `${label}()`}));
+    const callbacks = PICO8_CALLBACKS.map(label => ({label, type: 'function', signature: `${label}()`, detail: 'PICO-8 callback', documentation: 'Built-in cart lifecycle callback.', apply: `${label}()`}));
     const merged = [...this.apiItems, ...callbacks, ...SNIPPETS, ...dynamic];
     const seen = new Set();
     return merged.filter(item => {
@@ -81,12 +81,12 @@ export class Pico8LanguageService {
   }
 
   getDiagnostics(source) {
-    return analyzeDiagnostics(source, this.apiItems.map(item => item.label).concat(CALLBACKS));
+    return analyzeDiagnostics(source, this.apiItems.map(item => item.label).concat(PICO8_CALLBACKS));
   }
 
   getHoverInfo(symbol) {
     const name = String(symbol || '');
-    return this.apiByName.get(name) || SNIPPETS.find(item => item.label === name) || (CALLBACKS.includes(name) ? {label: name, signature: `${name}()`, detail: 'PICO-8 callback', documentation: 'Built-in cart lifecycle callback.'} : null);
+    return this.apiByName.get(name) || SNIPPETS.find(item => item.label === name) || (PICO8_CALLBACKS.includes(name) ? {label: name, signature: `${name}()`, detail: 'PICO-8 callback', documentation: 'Built-in cart lifecycle callback.'} : null);
   }
 
   getFunctionSignature(symbol) {

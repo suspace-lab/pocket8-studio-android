@@ -1,5 +1,6 @@
 package com.pocket8.studio;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -15,6 +16,7 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 
+@SuppressLint("ViewConstructor")
 final class ProblemsPanel extends LinearLayout {
     interface Listener {
         void onProblemSelected(EditorProblem problem);
@@ -32,6 +34,7 @@ final class ProblemsPanel extends LinearLayout {
     private float dragStartY;
     private float dragStartTranslation;
     private boolean expanded;
+    private boolean restoreAfterCompletion;
 
     ProblemsPanel(Context context, Listener listener) {
         super(context);
@@ -42,7 +45,7 @@ final class ProblemsPanel extends LinearLayout {
         setBackground(IdeTheme.topRounded(context, IdeTheme.SURFACE_RAISED, IdeTheme.RADIUS_SHEET));
         setVisibility(GONE);
 
-        LinearLayout header = new LinearLayout(context);
+        TouchHeader header = new TouchHeader(context);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(IdeTheme.dp(context, 16), 0, IdeTheme.dp(context, 10), 0);
         TextView title = text("Problems", 17, IdeTheme.TEXT_PRIMARY, true);
@@ -100,17 +103,33 @@ final class ProblemsPanel extends LinearLayout {
             problemList.addView(problemRow(problem), rowParams());
         }
         if (problems.isEmpty()) problemList.addView(empty, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        count.setText(errors + " errors, " + warnings + " warnings");
+        String errorCount = getResources().getQuantityString(R.plurals.problem_error_count, errors, errors);
+        String warningCount = getResources().getQuantityString(R.plurals.problem_warning_count, warnings, warnings);
+        count.setText(getResources().getString(R.string.problems_summary, errorCount, warningCount));
     }
 
     void setDocumentation(JSONObject docs) {
         if (docs == null || docs.length() == 0) {
-            docsSignature.setText("Select a PICO-8 API in the editor");
-            docsBody.setText("Function signatures and concise documentation appear here.");
+            docsSignature.setText(R.string.docs_select_api);
+            docsBody.setText(R.string.docs_placeholder);
             return;
         }
         docsSignature.setText(docs.optString("signature", docs.optString("label", "PICO-8 API")));
         docsBody.setText(docs.optString("documentation", docs.optString("detail", "")));
+    }
+
+    void setCompletionVisible(boolean visible) {
+        if (visible) {
+            if (!isExpanded()) return;
+            restoreAfterCompletion = true;
+            expanded = false;
+            animate().cancel();
+            setTranslationY(Math.max(0, getHeight() - handleHeight));
+            listener.onVisibilityInsetChanged(0);
+        } else if (restoreAfterCompletion) {
+            restoreAfterCompletion = false;
+            showExpanded();
+        }
     }
 
     void showExpanded() {
@@ -130,6 +149,7 @@ final class ProblemsPanel extends LinearLayout {
 
     void close() {
         expanded = false;
+        restoreAfterCompletion = false;
         animate().translationY(getHeight()).setDuration(IdeTheme.motionDuration(getContext(), 130)).withEndAction(() -> {
             setVisibility(GONE);
             setTranslationY(0);
@@ -220,5 +240,14 @@ final class ProblemsPanel extends LinearLayout {
         text.setGravity(Gravity.CENTER_VERTICAL);
         IdeTheme.text(text, size, color, medium);
         return text;
+    }
+
+    private static final class TouchHeader extends LinearLayout {
+        TouchHeader(Context context) { super(context); }
+
+        @Override public boolean performClick() {
+            super.performClick();
+            return true;
+        }
     }
 }

@@ -1,11 +1,13 @@
 package com.pocket8.studio;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+@SuppressLint("ViewConstructor")
 final class EditorStatusBar extends LinearLayout {
     private final TextView position;
     private final TextView tokens;
@@ -20,9 +22,9 @@ final class EditorStatusBar extends LinearLayout {
         setGravity(Gravity.CENTER_VERTICAL);
         setPadding(IdeTheme.dp(context, 12), IdeTheme.dp(context, 4), IdeTheme.dp(context, 12), IdeTheme.dp(context, 4));
         setBackground(IdeTheme.bordered(context, IdeTheme.SURFACE_PRIMARY, IdeTheme.RADIUS_CONTROL, IdeTheme.BORDER_SUBTLE));
-        position = item("Ln 1, Col 1");
-        tokens = item("~0 / 8192 tokens");
-        problems = item("● 0 Problems");
+        position = item(getResources().getString(R.string.editor_position, 1, 1));
+        tokens = item(getResources().getQuantityString(R.plurals.editor_tokens_estimated, 0, 0, 8192));
+        problems = item(getResources().getQuantityString(R.plurals.editor_problem_count, 0, 0));
         problems.setContentDescription("Open Problems panel");
         problems.setClickable(true);
         problems.setFocusable(true);
@@ -38,18 +40,23 @@ final class EditorStatusBar extends LinearLayout {
         addView(problems, problemParams);
     }
 
-    void setPosition(int line, int column) { position.setText("Ln " + Math.max(1, line) + ", Col " + Math.max(1, column)); }
+    void setPosition(int line, int column) {
+        position.setText(getResources().getString(R.string.editor_position,
+                Math.max(1, line), Math.max(1, column)));
+    }
 
     void setTokens(int count, int limit, boolean isEstimated) {
         tokenCount = Math.max(0, count);
         tokenLimit = Math.max(1, limit);
         estimated = isEstimated;
-        tokens.setText((estimated ? "~" : "") + tokenCount + " / " + tokenLimit + " tokens");
+        tokens.setText(getResources().getQuantityString(estimated
+                ? R.plurals.editor_tokens_estimated : R.plurals.editor_tokens_exact,
+                tokenCount, tokenCount, tokenLimit));
     }
 
     void setProblemCount(int errors, int warnings) {
         int count = Math.max(0, errors) + Math.max(0, warnings);
-        problems.setText("● " + count + (count == 1 ? " Problem" : " Problems"));
+        problems.setText(getResources().getQuantityString(R.plurals.editor_problem_count, count, count));
         problems.setTextColor(errors > 0 ? IdeTheme.ERROR : warnings > 0 ? IdeTheme.WARNING : IdeTheme.SUCCESS);
     }
 

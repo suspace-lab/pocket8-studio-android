@@ -17,6 +17,7 @@ import org.json.JSONTokener;
 import java.util.ArrayList;
 import java.util.List;
 
+@SuppressLint("ViewConstructor")
 final class EditorWebView extends WebView {
     interface ResultCallback { void onResult(JSONObject result); }
 
@@ -73,6 +74,8 @@ final class EditorWebView extends WebView {
     }
 
     void setMode(String mode) { send(command("setMode", "mode", mode)); }
+    void selectCodeTab(int index) { send(command("selectCodeTab", "index", index)); }
+    void addCodeTab(String name) { send(command("addCodeTab", "name", name)); }
     void openProject(String id, boolean discardCurrent) { send(command("openProject", "id", id, "discardCurrent", discardCurrent)); }
     void renameProject(String name) { send(command("renameProject", "name", name)); }
     void runCart() { send(command("run")); }
@@ -88,6 +91,7 @@ final class EditorWebView extends WebView {
     void gotoDialog() { send(command("goto")); }
     void scrollToLine(int line, int column) { send(command("scrollToLine", "line", line, "column", column)); }
     void setViewportInset(float bottomDp) { send(command("setViewportInset", "bottom", bottomDp)); }
+    void setImeVisible(boolean visible) { send(command("setImeVisibility", "visible", visible)); }
     void showRuntimeError(String message) { send(command("showRuntimeError", "message", message)); }
     void restoreState(int from, int to, int scrollTop) { send(command("restoreEditorState", "from", from, "to", to, "scrollTop", scrollTop)); }
 

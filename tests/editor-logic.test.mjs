@@ -6,9 +6,10 @@ import {
   indexDocumentSymbols,
   lineColumn,
   parseBridgeCommand,
+  semanticHighlightSpans,
   wrapSelectionText,
 } from '../editor-src/editor-logic.mjs';
-import {Pico8LanguageService} from '../editor-src/pico8-language-service.mjs';
+import {PICO8_API, PICO8_CALLBACKS, Pico8LanguageService} from '../editor-src/pico8-language-service.mjs';
 
 const service = new Pico8LanguageService();
 
@@ -33,6 +34,19 @@ assert.ok(completions.some(item => item.label === 'spr' && item.signature.starts
 assert.ok(completions.some(item => item.label === 'speed' && item.type === 'variable'));
 assert.ok(service.getCompletions(source, 'move').some(item => item.label === 'move_player'));
 assert.equal(service.getHoverInfo('spr').documentation, 'Draw sprite n at screen position x, y.');
+
+const semanticSource = `local function move_player() end
+function _draw()
+  cls(1)
+  print("cls() is text")
+  -- circfill() is a comment
+  local literal = [[print() is also text]]
+  move_player()
+  console.print("member call")
+end`;
+const semantic = semanticHighlightSpans(semanticSource, PICO8_API.map(item => item.label), PICO8_CALLBACKS)
+  .map(item => `${semanticSource.slice(item.from, item.to)}:${item.kind}`);
+assert.deepEqual(semantic, ['move_player:function', '_draw:callback', 'cls:api', 'print:api', 'move_player:function']);
 
 const wrapped = wrapSelectionText('print player_x', 6, 14, '(', ')');
 assert.equal(wrapped.document, 'print (player_x)');

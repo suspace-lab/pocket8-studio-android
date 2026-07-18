@@ -45,6 +45,7 @@
 - 新增横向滚动的 Code、Sprite、Map、SFX、Music 胶囊模式导航。
 - Code 页面新增真实 `main.lua` 标签和可扩展的加号入口；没有伪造不存在的多文件。
 - 新增圆角状态栏、两行 QuickTools 和可拖动/折叠/关闭的 Problems 面板。
+- 高度低于 480 dp 时启用紧凑编辑布局：Top App Bar、模式栏和状态栏缩高，Code 页隐藏单文件标签栏，QuickTools 压缩为一行。
 - 手机使用底部 Problems Sheet；宽度达到 840 dp 且高度足够时改为右侧浮动面板，不重建 CodeMirror。
 - 保留并重新着色现有 Sprite/Map/Flags/SFX/Music/Label 页面；Sprite 仍直接编辑 Cart 资源。
 
@@ -164,6 +165,7 @@ CodeMirror/Web → Android：
 - `app/src/main/java/com/pocket8/studio/MainActivity.java`
 - `app/src/main/java/com/pocket8/studio/IdeTheme.java`
 - `app/src/main/java/com/pocket8/studio/ModeTabBar.java`
+- `app/src/main/java/com/pocket8/studio/EditorChromeLayout.java`
 - `app/src/main/java/com/pocket8/studio/EditorWebView.java`
 - `app/src/main/java/com/pocket8/studio/EditorMessage.java`
 - `app/src/main/java/com/pocket8/studio/EditorProblem.java`
@@ -175,6 +177,9 @@ CodeMirror/Web → Android：
 - `app/src/main/java/com/pocket8/studio/RuntimeView.java`
 - `app/src/main/AndroidManifest.xml`
 - `app/src/main/res/values/styles.xml`
+- `app/src/main/res/values/strings.xml`
+- `app/build.gradle`
+- `gradle/wrapper/gradle-wrapper.properties`
 
 ### 编辑器与资源页面
 
@@ -194,6 +199,8 @@ CodeMirror/Web → Android：
 - `app/src/test/java/com/pocket8/studio/QuickToolEditTest.java`
 - `app/src/test/java/com/pocket8/studio/EditorSessionStateTest.java`
 - `app/src/test/java/com/pocket8/studio/EditorProblemTest.java`
+- `app/src/test/java/com/pocket8/studio/EditorChromeLayoutTest.java`
+- `app/src/androidTest/java/com/pocket8/studio/MainActivitySmokeTest.java`
 
 ## 6. 自动化测试结果
 
@@ -204,10 +211,11 @@ CodeMirror/Web → Android：
 | `npm run build:editor` | 通过 | CodeMirror 离线 bundle，约 410 KB |
 | `npm run test:editor` | 通过 | API 补全、文档符号、包裹、diagnostics、位置、token 和 JS bridge |
 | `node tests/cart-core.test.js` | 通过 | Lua、Label、Flags、SFX、Music round-trip |
-| `./gradlew testDebugUnitTest` | 通过 | QuickTools、页面状态、Problem JSON/位置转换 |
+| `./gradlew testDebugUnitTest` | 通过，15/15 | QuickTools、页面状态、Problem JSON/位置转换、紧凑布局断点 |
 | `./gradlew assembleDebug` | 通过 | Debug APK 和两种 ABI 的 FAKE-08 native 库 |
-| `./gradlew lintDebug` | 通过 | 0 error；现存构建升级类 warning 不阻断 |
-| `./gradlew installDebug` | 通过 | 安装到 Pixel 10 Android 17 模拟器 |
+| `./gradlew lintDebug` | 通过 | 0 error，0 warning；原有 32 条 Lint 问题已清零 |
+| `./gradlew connectedDebugAndroidTest` | 通过，1/1 | Activity 启动、Code→Sprite→Code 切换、Problems 入口 |
+| `android run --device=emulator-5554 --apks=…` | 通过 | 安装并启动到 Pixel 10 Android 17 模拟器 |
 
 需求中的纯逻辑测试对应关系：
 
@@ -234,6 +242,7 @@ CodeMirror/Web → Android：
 - Code/Sprite 往返后光标与滚动状态保留。
 - Sprite 真实资源编辑页面、PICO-8 调色板、工具区和横向 Sprite bank。
 - 手机横屏布局可编辑；状态、QuickTools 和 CodeMirror 均可见。
+- 横屏 CodeMirror 实测 bounds 从 `[0,584][2424,759]`（175 px）增至 `[0,410][2424,791]`（381 px），由约 3 行提升到 6 行完整并露出第 7 行。
 - Run/Stop 进入和退出原生 FAKE-08 运行时。
 - 主要原生图标按钮有 content description；关键触控目标不低于约 44 dp。
 - `adb logcat -b crash -d` 为空，本轮未发现崩溃。
@@ -244,7 +253,8 @@ CodeMirror/Web → Android：
 2. Gboard 默认建议栏减少代码区高度并给代码输入不相关建议：EditorInfo 改为代码输入配置。
 3. Sprite 竖屏 4 列调色板导致最右列超出可视区：改为 2 列，并限制画布宽度。
 4. `.p8` 用 `text/plain` 导出会被部分 DocumentsUI 追加 `.txt`：改为 `application/octet-stream`。
-5. 旧版横屏整个 Web IDE 多层导航会把 Code 区压到近乎不可见：导航移到原生层，并在低高度下压缩 QuickTools；当前至少可见并可编辑约 3 行。
+5. 旧版横屏整个 Web IDE 多层导航会把 Code 区压到近乎不可见：低高度下压缩原生导航、状态栏和 QuickTools，并隐藏单文件标签栏；当前可见 6 行完整代码并露出第 7 行。
+6. 首次 instrumentation 测试会在 WebView 初始化完成前点击模式栏，造成异步竞态：新增明确的编辑器 ready 状态，同步后设备测试稳定通过。
 
 ## 8. 仍未完成或受限的部分
 
@@ -255,10 +265,10 @@ CodeMirror/Web → Android：
 - Problems 在平板宽度上已支持右侧面板，但本轮没有实体平板或折叠屏结果。
 - 本轮没有真实连接物理键盘；横屏键盘 keymap 和布局已检查，仍需实体设备补测快捷键、输入法和焦点。
 - 没有完成完整 TalkBack 手势测试。原生 IDE 控件有语义，但自绘 `RuntimeView` 目前仍是一个整体可访问节点，方向、O、X 和暂停尚未暴露为独立虚拟节点。
-- 横屏 411 dp 高度下编辑器可用，但只显示约 3 行代码；后续仍建议加入可折叠 Top App Bar/文件栏或“专注编辑”模式。
+- 横屏 411 dp 高度下已显示约 6 行完整代码；若需要长时间外接键盘编辑，仍可继续加入可折叠 Top App Bar 或“专注编辑”模式。
 - SFX/Music 仍缺少试听和播放位置反馈；这是原项目功能范围限制，不在本次 Code 优先改造中虚构实现。
 - NDK 构建仍输出 FAKE-08/z8lua 重复 recipe 警告，Gradle 也提示未来 9.0 兼容性问题；均未阻止本次构建。
-- 还没有 Espresso/UI Automator instrumentation 测试；当前 UI 回归为 ADB 手工验证，纯逻辑已有 JVM/Node 测试。
+- 已有启动与原生模式切换的 Espresso 基线；Run/输入控制、IME 避让、SAF 文件名和 Activity 重建仍缺少 instrumentation 覆盖。
 
 ## 9. 构建和运行命令
 
@@ -268,8 +278,8 @@ npm install
 npm run build:editor
 npm run test:editor
 node tests/cart-core.test.js
-./gradlew testDebugUnitTest assembleDebug lintDebug
-./gradlew installDebug
+./gradlew testDebugUnitTest assembleDebug lintDebug connectedDebugAndroidTest
+android run --device=emulator-5554 --apks=app/build/outputs/apk/debug/app-debug.apk
 ```
 
 Debug APK：
@@ -280,10 +290,9 @@ Debug APK：
 
 按价值和风险排序：
 
-1. 增加横屏“专注编辑”模式：折叠 Top App Bar/文件栏，并在检测到物理键盘时默认收起 QuickTools。
-2. 增加 Android instrumentation 回归：IME 避让、旋转、模式切换、Problem 跳转和 SAF `.p8` 文件名。
+1. 增加横屏“专注编辑”模式：折叠 Top App Bar，并在检测到物理键盘时默认收起 QuickTools。
+2. 扩展 Android instrumentation 回归：IME 避让、旋转、Run/输入控制、Problem 跳转和 SAF `.p8` 文件名。
 3. 为 RuntimeView 实现 AccessibilityNodeProvider，把方向、O、X、暂停变成独立 TalkBack/Switch Access 控件。
 4. 将本地语言服务替换点接到稳定的 PICO-8 Lua parser 或 WASM language server，增加精确语法错误和签名帮助。
 5. 为 SFX/Music 增加 Play/Stop、播放位置高亮和 mute/solo，完成声音创作反馈闭环。
 6. 清理 NDK 重复编译规则和 Gradle deprecated feature，降低构建日志噪声与升级风险。
-

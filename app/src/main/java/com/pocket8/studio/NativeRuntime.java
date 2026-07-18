@@ -55,11 +55,11 @@ final class NativeRuntime {
         // that cart with FAKE-08's BIOS (for example after a runtime error).
     }
 
-    int runFrame(Bitmap target, short[] audio, int buttons) {
+    synchronized int runFrame(Bitmap target, short[] audio, int buttons) {
         return nativeRunFrame(target, audio, buttons);
     }
 
-    void reset() {
+    synchronized void reset() {
         nativeReset();
     }
 
@@ -74,12 +74,12 @@ final class NativeRuntime {
         return created ? nativeGetLastError() : "";
     }
 
-    synchronized void saveState() {
-        if (!created || identity == null) return;
+    synchronized boolean saveState() {
+        if (!created || identity == null) return false;
         byte[] state = nativeSerialize();
-        if (state == null || state.length == 0) return;
+        if (state == null || state.length == 0) return false;
         File target = stateFile();
-        if (target == null) return;
+        if (target == null) return false;
         File temporary = new File(target.getParentFile(), "state.tmp");
         try (FileOutputStream output = new FileOutputStream(temporary)) {
             output.write(state);
@@ -87,7 +87,23 @@ final class NativeRuntime {
             Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             File[] obsolete = target.getParentFile().listFiles((dir, name) -> name.startsWith("state-") && name.endsWith(".bin") && !name.equals(target.getName()));
             if (obsolete != null) for (File file : obsolete) file.delete();
-        } catch (Exception ignored) { temporary.delete(); }
+            return true;
+        } catch (Exception ignored) {
+            temporary.delete();
+            return false;
+        }
+    }
+
+    synchronized boolean loadState() {
+        if (!created || identity == null) return false;
+        File target = stateFile();
+        if (target == null || !target.isFile()) return false;
+        try {
+            byte[] state = Files.readAllBytes(target.toPath());
+            return state.length > 0 && nativeUnserialize(state);
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     synchronized void clearProjectData(String projectIdentity) {

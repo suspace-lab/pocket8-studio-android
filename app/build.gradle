@@ -4,7 +4,11 @@ plugins {
 
 dependencies {
     implementation "com.android.billingclient:billing:9.1.0"
+    implementation "androidx.customview:customview:1.0.0"
     testImplementation "junit:junit:4.13.2"
+    androidTestImplementation "androidx.test:runner:1.7.0"
+    androidTestImplementation "androidx.test.ext:junit:1.3.0"
+    androidTestImplementation "androidx.test.espresso:espresso-core:3.7.0"
 }
 
 configurations.configureEach {
@@ -24,6 +28,7 @@ android {
         targetSdk 36
         versionCode 1
         versionName "0.1.0"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
         externalNativeBuild {
             ndkBuild {
@@ -62,12 +67,14 @@ android {
 
 def fake08Directory = file("../third_party/fake08")
 def fake08Graphics = file("../third_party/fake08/source/graphics.cpp")
+def fake08Libretro = file("../third_party/fake08/platform/libretro/libretro.cpp")
 def fake08Vm = file("../third_party/fake08/source/vm.cpp")
 def fake08VmHeader = file("../third_party/fake08/source/vm.h")
 def fake08LuaFunctions = file("../third_party/fake08/source/p8GlobalLuaFunctions.h")
 def fake08CommercialPatch = file("../patches/fake08-commercial-oval.patch")
 def fake08RuntimeErrorPatch = file("../patches/fake08-runtime-error-preservation.patch")
 def fake08HtmlCartdataPatch = file("../patches/fake08-html-cartdata-flush.patch")
+def fake08SaveStatePatch = file("../patches/fake08-save-state-safety.patch")
 def htmlExportRuntime = file("src/main/assets/html-export/fake08-runtime.js")
 def htmlExportRuntimeSha256 = "041ae1cabe76a827099dfd403e862d0796b0b1c4a3b46f56bdd68099860a518d"
 
@@ -154,6 +161,37 @@ tasks.register("prepareFake08HtmlCartdataPatch") {
     }
 }
 
+tasks.register("prepareFake08SaveStatePatch") {
+    group = "build setup"
+    description = "Hardens FAKE-08 save-state serialization and validates restored Lua state."
+    inputs.file(fake08SaveStatePatch)
+    outputs.files(fake08Libretro, fake08Vm, fake08VmHeader)
+    outputs.upToDateWhen {
+        fake08Libretro.isFile() && fake08Vm.isFile() && fake08VmHeader.isFile() &&
+                fake08Libretro.getText("UTF-8").contains("failed to serialize lua state") &&
+                fake08Vm.getText("UTF-8").contains("Establish the immutable global baseline") &&
+                fake08VmHeader.getText("UTF-8").contains("serializeLuaState(char* dest, size_t capacity)")
+    }
+    doLast {
+        if (!fake08Libretro.isFile()) {
+            throw new GradleException("FAKE-08 submodule is missing. Run: git submodule update --init --recursive")
+        }
+        if (!fake08Libretro.getText("UTF-8").contains("failed to serialize lua state") ||
+                !fake08Vm.getText("UTF-8").contains("Establish the immutable global baseline") ||
+                !fake08VmHeader.getText("UTF-8").contains("serializeLuaState(char* dest, size_t capacity)")) {
+            exec {
+                workingDir(fake08Directory)
+                commandLine("git", "apply", fake08SaveStatePatch.absolutePath)
+            }
+        }
+        if (!fake08Libretro.getText("UTF-8").contains("failed to serialize lua state") ||
+                !fake08Vm.getText("UTF-8").contains("Establish the immutable global baseline") ||
+                !fake08VmHeader.getText("UTF-8").contains("serializeLuaState(char* dest, size_t capacity)")) {
+            throw new GradleException("FAKE-08 save-state safety patch was not applied")
+        }
+    }
+}
+
 tasks.register("verifyNoOfficialRuntime") {
     group = "verification"
     description = "Fails if proprietary official PICO-8 web runtime artifacts enter the Android project."
@@ -197,5 +235,5 @@ tasks.register("verifyHtmlExportRuntime") {
 }
 
 tasks.named("preBuild").configure {
-    dependsOn("prepareFake08CommercialPatch", "prepareFake08RuntimeErrorPatch", "prepareFake08HtmlCartdataPatch", "verifyNoOfficialRuntime", "verifyHtmlExportRuntime")
+    dependsOn("prepareFake08CommercialPatch", "prepareFake08RuntimeErrorPatch", "prepareFake08HtmlCartdataPatch", "prepareFake08SaveStatePatch", "verifyNoOfficialRuntime", "verifyHtmlExportRuntime")
 }

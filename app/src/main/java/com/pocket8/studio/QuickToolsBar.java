@@ -1,5 +1,6 @@
 package com.pocket8.studio;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.view.Gravity;
 import android.view.ViewGroup;
@@ -10,6 +11,7 @@ import android.widget.TextView;
 import java.util.HashMap;
 import java.util.Map;
 
+@SuppressLint("ViewConstructor")
 final class QuickToolsBar extends LinearLayout {
     interface Listener { void onQuickTool(String action); }
 

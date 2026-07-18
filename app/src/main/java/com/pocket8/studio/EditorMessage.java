@@ -13,7 +13,7 @@ final class EditorMessage {
             "editorReady", "projectOpened", "projectRenamed", "documentChanged",
             "saveStateChanged", "selectionChanged", "focusChanged", "diagnosticsChanged",
             "tokenStatsChanged", "completionVisibilityChanged", "modeChanged",
-            "runStateChanged", "editorStateChanged"
+            "runStateChanged", "editorStateChanged", "codeTabsChanged"
     ));
 
     final String type;

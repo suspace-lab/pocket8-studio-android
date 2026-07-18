@@ -14,10 +14,10 @@ This directory owns the planned paid Android creator companion. It is intentiona
 
 <p align="center">
   <img src="docs/screenshots/landscape-editor.png" width="64%" alt="Responsive code editor in landscape orientation">
-  <img src="docs/screenshots/native-runtime.png" width="27%" alt="Native FAKE-08 runtime with touch controls">
+  <img src="docs/screenshots/native-runtime.png" width="27%" alt="Retro handheld native FAKE-08 player with touch controls">
 </p>
 
-<p align="center"><sub>Landscape editing · native FAKE-08 playtesting</sub></p>
+<p align="center"><sub>Landscape editing · retro handheld native FAKE-08 playtesting</sub></p>
 
 ## Product boundary
 
@@ -29,13 +29,15 @@ This directory owns the planned paid Android creator companion. It is intentiona
 
 ## Current status
 
-An installable Android alpha now provides a local project store, atomic autosave and recovery snapshots, duplicate/delete/restore actions, `.p8` import/export, standalone playable `.html` export, `.p8.png` playback plus editable resource extraction, CodeMirror 6, Code/Sprite/Map/Flags/SFX/Music/Label tools, and a native FAKE-08 libretro host with video, audio, touch, keyboard/controller input, per-project saves, lifecycle state restoration, and 16 KB page-size support. The IDE shell is native and touch-first, with a tokenized dark theme, IME-aware CodeMirror host, QuickTools, local PICO-8 completion/diagnostics, and a native Problems panel. HTML exports are self-contained offline FAKE-08/WebAssembly players with touch and keyboard controls; they do not contain the official PICO-8 runtime. Because PNG cartridges do not preserve recoverable Lua source, PNG import creates a clearly labelled resource-only `.p8` project with a replacement Lua stub. It builds for `arm64-v8a` and `x86_64`, targets API 36, and has been exercised on the Android 17 Pixel emulator.
+An installable Android alpha now provides a local project store, atomic autosave and recovery snapshots, duplicate/delete/restore actions, `.p8` import/export, standalone playable `.html` export, `.p8.png` playback plus editable resource extraction, CodeMirror 6, Code/Sprite/Map/Flags/SFX/Music/Label tools, and a native FAKE-08 libretro host with video, audio, touch, keyboard/controller input, per-project saves, lifecycle state restoration, and 16 KB page-size support. The native player uses a responsive retro-handheld shell with a large square game display, tactile D-pad, compact A/B and shoulder controls, direct Pause/Save/Load actions, a secondary player menu, screenshots, measured FPS/audio status, and portrait/landscape layouts. The IDE shell is native and touch-first, with a tokenized dark theme, IME-aware CodeMirror host, QuickTools, local PICO-8 completion/diagnostics, and a native Problems panel. HTML exports are self-contained offline FAKE-08/WebAssembly players with touch and keyboard controls; they do not contain the official PICO-8 runtime. Because PNG cartridges do not preserve recoverable Lua source, PNG import creates a clearly labelled resource-only `.p8` project with a replacement Lua stub. It builds for `arm64-v8a` and `x86_64`, targets API 36, and has been exercised on the Android 17 Pixel emulator.
 
 Play Billing 9.1.0 is integrated for the planned `pocket8_pro` one-time product, but paid feature boundaries are intentionally not enforced until the product is configured and tested in Play Console. Release signing, public policy/support URLs, listing material, deeper compatibility coverage, and physical-device testing remain release gates.
 
 See [`docs/IMPLEMENTATION-PLAN.md`](docs/IMPLEMENTATION-PLAN.md) for scope, architecture, phases, quality budgets, market-validation gates, risks, and launch criteria. The pinned source and license review is kept separately in [`docs/FAKE-08-ANALYSIS.md`](docs/FAKE-08-ANALYSIS.md).
 
 The current IDE architecture, CodeMirror extensions, bridge protocol, test evidence, usability findings, limitations, and next steps are recorded in [`docs/IDE-UI-EDITOR-UPGRADE-2026-07-17.md`](docs/IDE-UI-EDITOR-UPGRADE-2026-07-17.md).
+
+The handheld player implementation, responsive geometry, emulator evidence, usability findings, and remaining improvements are recorded in [`docs/PLAYER-UI-UPGRADE-2026-07-17.md`](docs/PLAYER-UI-UPGRADE-2026-07-17.md).
 
 The existing Web IDE is a source of reusable project/cart behavior and compatibility fixtures, not a runtime dependency. Cross-project reuse must happen through documented modules or copied/generated release inputs rather than Android code reaching into the Web project's private build output.
 

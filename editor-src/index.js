@@ -1,6 +1,8 @@
 import {EditorState} from '@codemirror/state';
 import {
+  Decoration,
   EditorView,
+  ViewPlugin,
   drawSelection,
   dropCursor,
   highlightActiveLine,
@@ -45,8 +47,8 @@ import {gotoLine, highlightSelectionMatches, openSearchPanel, searchKeymap} from
 import {lintGutter, setDiagnostics as setCodeMirrorDiagnostics} from '@codemirror/lint';
 import {tags} from '@lezer/highlight';
 
-import {countPico8Tokens, PICO8_TOKEN_LIMIT, wrapSelectionText} from './editor-logic.mjs';
-import {Pico8LanguageService} from './pico8-language-service.mjs';
+import {countPico8Tokens, PICO8_TOKEN_LIMIT, semanticHighlightSpans, wrapSelectionText} from './editor-logic.mjs';
+import {PICO8_CALLBACKS, Pico8LanguageService} from './pico8-language-service.mjs';
 
 const languageService = new Pico8LanguageService();
 const luaLanguage = StreamLanguage.define(lua);
@@ -59,6 +61,29 @@ const syntaxColors = HighlightStyle.define([
   {tag: [tags.comment, tags.lineComment, tags.blockComment], color: '#667085', fontStyle: 'italic'},
   {tag: [tags.operator, tags.punctuation], color: '#9AA4B2'},
 ]);
+
+const semanticMarks = {
+  api: Decoration.mark({class: 'cm-pico8-api'}),
+  callback: Decoration.mark({class: 'cm-pico8-callback'}),
+  function: Decoration.mark({class: 'cm-cart-function'}),
+};
+
+function buildSemanticDecorations(state) {
+  const source = state.doc.toString();
+  const spans = semanticHighlightSpans(
+    source,
+    languageService.apiItems.map(item => item.label),
+    PICO8_CALLBACKS,
+  );
+  return Decoration.set(spans.map(span => semanticMarks[span.kind].range(span.from, span.to)), true);
+}
+
+const pico8SemanticHighlighting = ViewPlugin.fromClass(class {
+  constructor(view) { this.decorations = buildSemanticDecorations(view.state); }
+  update(update) {
+    if (update.docChanged) this.decorations = buildSemanticDecorations(update.state);
+  }
+}, {decorations: plugin => plugin.decorations});
 
 const editorTheme = EditorView.theme({
   '&': {
@@ -126,6 +151,9 @@ const editorTheme = EditorView.theme({
   '.cm-completionLabel': {fontFamily: 'ui-monospace, monospace'},
   '.cm-completionDetail': {marginLeft: '10px', color: '#A7AFBD', fontStyle: 'normal'},
   '.cm-completionIcon': {color: '#8190C5'},
+  '& .cm-pico8-api, & .cm-pico8-api *': {color: '#67D4CC !important', fontWeight: '600'},
+  '& .cm-pico8-callback, & .cm-pico8-callback *': {color: '#82AAFF !important', fontWeight: '600'},
+  '& .cm-cart-function, & .cm-cart-function *': {color: '#A9C7FF !important'},
   '.cm-tooltip.cm-completionInfo': {maxWidth: 'min(76vw, 360px)', padding: '10px 12px', lineHeight: '1.45'},
   '.cm-diagnosticText': {lineHeight: '1.4'},
   '.cm-lintRange-error': {backgroundImage: 'none', textDecoration: 'underline wavy #ED6170'},
@@ -147,9 +175,15 @@ function toCompletion(item) {
     label: item.label,
     type: item.type,
     detail: item.detail || item.signature,
-    info: () => completionInfo(item),
     boost: item.detail?.includes('current cart') ? 10 : 0,
   };
+  // CodeMirror renders completion info as a second tooltip beside the candidate
+  // list. On phone-sized viewports that pane overlaps the list (especially with
+  // the IME visible), so keep the signature in the row and reserve the full
+  // documentation pane for layouts that can actually fit both surfaces.
+  if (window.innerWidth >= 720 && window.innerHeight >= 560) {
+    base.info = () => completionInfo(item);
+  }
   if (item.snippet) return snippetCompletion(item.snippet, base);
   return {...base, apply: item.apply || item.label};
 }
@@ -167,6 +201,8 @@ function completionInfo(item) {
 }
 
 const picoHover = hoverTooltip((view, position, side) => {
+  const completion = completionStatus(view.state);
+  if (completion === 'active' || completion === 'pending') return null;
   const line = view.state.doc.lineAt(position);
   let start = position;
   let end = position;
@@ -176,6 +212,12 @@ const picoHover = hoverTooltip((view, position, side) => {
   const item = languageService.getHoverInfo(view.state.sliceDoc(start, end));
   if (!item) return null;
   return {pos: start, end, above: true, create: () => completionInfo(item)};
+}, {
+  hideOn: transaction => {
+    const completion = completionStatus(transaction.state);
+    return completion === 'active' || completion === 'pending';
+  },
+  hideOnChange: 'touch',
 });
 
 window.createPocket8Editor = function createPocket8Editor(host, initial, callbacks = {}) {
@@ -184,6 +226,9 @@ window.createPocket8Editor = function createPocket8Editor(host, initial, callbac
   let internalDiagnostics = [];
   let externalDiagnostics = [];
   let lastCompletionStatus = null;
+  let baseBottomInset = 24;
+  let imeVisible = false;
+  let imeRevealFrame = 0;
 
   const notifyState = state => {
     const selection = state.selection.main;
@@ -240,6 +285,7 @@ window.createPocket8Editor = function createPocket8Editor(host, initial, callbac
         highlightSelectionMatches(),
         luaLanguage,
         syntaxHighlighting(syntaxColors),
+        pico8SemanticHighlighting,
         lintGutter(),
         picoHover,
         keymap.of([
@@ -342,12 +388,49 @@ window.createPocket8Editor = function createPocket8Editor(host, initial, callbac
     refreshDiagnostics();
   }
 
-  function setBottomInset(value) {
-    host.style.setProperty('--editor-bottom-inset', `${Math.max(24, Number(value) || 24)}px`);
+  function updateBottomInset() {
+    // A resized editor still needs enough trailing scroll space to lift the
+    // last lines away from the landscape keyboard edge.
+    const imeReserve = imeVisible ? Math.max(72, Math.round(view.scrollDOM.clientHeight * .52)) : 24;
+    host.style.setProperty('--editor-bottom-inset', `${Math.max(baseBottomInset, imeReserve)}px`);
     view.requestMeasure();
+  }
+
+  function scheduleImeReveal() {
+    if (!imeVisible) return;
+    window.cancelAnimationFrame(imeRevealFrame);
+    imeRevealFrame = window.requestAnimationFrame(() => {
+      imeRevealFrame = window.requestAnimationFrame(() => {
+        imeRevealFrame = 0;
+        updateBottomInset();
+        const head = view.state.selection.main.head;
+        view.dispatch({effects: EditorView.scrollIntoView(head, {y: 'center', yMargin: 24})});
+      });
+    });
+  }
+
+  function setBottomInset(value) {
+    baseBottomInset = Math.max(24, Number(value) || 24);
+    updateBottomInset();
     const head = view.state.selection.main.head;
     view.dispatch({effects: EditorView.scrollIntoView(head, {y: 'nearest'})});
   }
+
+  function setImeVisible(value) {
+    imeVisible = !!value;
+    if (imeVisible) scheduleImeReveal();
+    else {
+      window.cancelAnimationFrame(imeRevealFrame);
+      imeRevealFrame = 0;
+      updateBottomInset();
+      const head = view.state.selection.main.head;
+      view.dispatch({effects: EditorView.scrollIntoView(head, {y: 'nearest'})});
+    }
+  }
+
+  const onViewportResize = () => scheduleImeReveal();
+  window.addEventListener('resize', onViewportResize);
+  window.visualViewport?.addEventListener('resize', onViewportResize);
 
   function restoreState(savedState) {
     const from = Math.max(0, Math.min(view.state.doc.length, Number(savedState?.from) || 0));
@@ -369,6 +452,7 @@ window.createPocket8Editor = function createPocket8Editor(host, initial, callbac
     scrollToLine,
     setDiagnostics: setExternalDiagnostics,
     setBottomInset,
+    setImeVisible,
     restoreState,
     state,
     selection: () => ({start: view.state.selection.main.from, end: view.state.selection.main.to}),
@@ -379,7 +463,13 @@ window.createPocket8Editor = function createPocket8Editor(host, initial, callbac
       view.dispatch({selection: {anchor: next}, scrollIntoView: true});
       view.focus();
     },
-    destroy: () => { clearTimeout(diagnosticTimer); view.destroy(); },
+    destroy: () => {
+      clearTimeout(diagnosticTimer);
+      window.cancelAnimationFrame(imeRevealFrame);
+      window.removeEventListener('resize', onViewportResize);
+      window.visualViewport?.removeEventListener('resize', onViewportResize);
+      view.destroy();
+    },
   };
 };
 

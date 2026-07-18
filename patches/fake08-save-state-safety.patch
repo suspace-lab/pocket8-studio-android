@@ -1,0 +1,287 @@
+diff --git a/platform/libretro/libretro.cpp b/platform/libretro/libretro.cpp
+index 589d4f2..03feda2 100644
+--- a/platform/libretro/libretro.cpp
++++ b/platform/libretro/libretro.cpp
+@@ -558,7 +558,13 @@ EXPORT bool retro_serialize(void *data, size_t size)
+         log_cb(RETRO_LOG_INFO, "serializing lua state\n");
+     }
+     size_t offset = SAVE_STATE_HEADER_SIZE;
+-    size_t luaStateSize = _vm->serializeLuaState(luaStateBuffer);
++    size_t luaStateSize = _vm->serializeLuaState(luaStateBuffer, LUASTATEBUFFSIZE);
++    if (luaStateSize == 0 || luaStateSize > LUASTATEBUFFSIZE) {
++        if (log_cb) {
++            log_cb(RETRO_LOG_ERROR, "failed to serialize lua state\n");
++        }
++        return false;
++    }
+ 
+     if (log_cb) {
+         log_cb(RETRO_LOG_INFO, "copying lua state size to buffer\n");
+@@ -617,6 +623,12 @@ bool deserialize_legacy(const void *data, size_t size) {
+         log_cb(RETRO_LOG_INFO, "LEGACY copying lua state from buffer to var\n");
+     }
+     size_t offset = 0;
++    auto canRead = [size](size_t position, size_t length) {
++        return position <= size && length <= size - position;
++    };
++    if (!canRead(offset, sizeof(size_t))) {
++        return false;
++    }
+     size_t luaStateSize;
+     memcpy(&luaStateSize, ((char*)data + offset),  sizeof(size_t));
+     offset += sizeof(size_t);
+@@ -629,18 +641,26 @@ bool deserialize_legacy(const void *data, size_t size) {
+         log_cb(RETRO_LOG_INFO, "LEGACY copying lua state\n");
+     }
+ 
++    if (luaStateSize == 0 || luaStateSize > LUASTATEBUFFSIZE || !canRead(offset, luaStateSize)) {
++        return false;
++    }
+     memcpy(luaStateBuffer, ((char*)data + offset), luaStateSize);
+     offset += luaStateSize;
+ 
+     if (log_cb) {
+         log_cb(RETRO_LOG_INFO, "LEGACY deserializing lua state\n");
+     }
+-    _vm->deserializeLuaState(luaStateBuffer, luaStateSize);
++    if (!_vm->deserializeLuaState(luaStateBuffer, luaStateSize)) {
++        return false;
++    }
+ 
+     if (log_cb) {
+         log_cb(RETRO_LOG_INFO, "LEGACY copying pico 8 memory\n");
+     }
+ 
++    if (!canRead(offset, sizeof(PicoRam))) {
++        return false;
++    }
+     memcpy(_memory->data, ((char*)data + offset), sizeof(PicoRam));
+     offset += sizeof(PicoRam);
+ 
+@@ -648,6 +668,9 @@ bool deserialize_legacy(const void *data, size_t size) {
+         log_cb(RETRO_LOG_INFO, "LEGACY copying audio state\n");
+     }
+ 
++    if (!canRead(offset, sizeof(musicChannel))) {
++        return false;
++    }
+     memcpy(&_audio->getAudioState()->_musicChannel, ((char*)data + offset), sizeof(musicChannel));
+     offset += sizeof(audioState_t);
+     
+@@ -669,6 +692,13 @@ EXPORT bool retro_unserialize(const void *data, size_t size)
+     if (log_cb) {
+         log_cb(RETRO_LOG_INFO, "copying lua state from buffer to var\n");
+     }
++    if (size < SAVE_STATE_HEADER_SIZE) {
++        return false;
++    }
++    auto canRead = [size](size_t position, size_t length) {
++        return position <= size && length <= size - position;
++    };
++
+     //read header
+     char headerBuffer[SAVE_STATE_HEADER_SIZE];
+     memcpy(&headerBuffer, data, SAVE_STATE_HEADER_SIZE);
+@@ -682,6 +712,9 @@ EXPORT bool retro_unserialize(const void *data, size_t size)
+     }
+ 
+     size_t offset = SAVE_STATE_HEADER_SIZE;
++    if (!canRead(offset, sizeof(size_t))) {
++        return false;
++    }
+     size_t luaStateSize;
+     memcpy(&luaStateSize, ((char*)data + offset),  sizeof(size_t));
+     offset += sizeof(size_t);
+@@ -694,24 +727,35 @@ EXPORT bool retro_unserialize(const void *data, size_t size)
+         log_cb(RETRO_LOG_INFO, "copying lua state\n");
+     }
+ 
++    if (luaStateSize == 0 || luaStateSize > LUASTATEBUFFSIZE || !canRead(offset, luaStateSize)) {
++        return false;
++    }
+     memcpy(luaStateBuffer, ((char*)data + offset), luaStateSize);
+     offset += luaStateSize;
+ 
+     if (log_cb) {
+         log_cb(RETRO_LOG_INFO, "deserializing lua state\n");
+     }
+-    _vm->deserializeLuaState(luaStateBuffer, luaStateSize);
++    if (!_vm->deserializeLuaState(luaStateBuffer, luaStateSize)) {
++        return false;
++    }
+ 
+     if (log_cb) {
+         log_cb(RETRO_LOG_INFO, "copying pico 8 memory\n");
+     }
+ 
+     size_t picoRamSize;
++    if (!canRead(offset, sizeof(size_t))) {
++        return false;
++    }
+     memcpy(&picoRamSize, ((char*)data + offset),  sizeof(size_t));
+     offset += sizeof(size_t);
+ 
+-    if (picoRamSize != sizeof(PicoRam)) {
+-        log_cb(RETRO_LOG_WARN, "mismatch in expected PicoRam size\n");
++    if (picoRamSize != sizeof(PicoRam) || !canRead(offset, picoRamSize)) {
++        if (log_cb) {
++            log_cb(RETRO_LOG_WARN, "mismatch in expected PicoRam size\n");
++        }
++        return false;
+     }
+ 
+     memcpy(_memory->data, ((char*)data + offset), picoRamSize);
+@@ -722,11 +766,17 @@ EXPORT bool retro_unserialize(const void *data, size_t size)
+     }
+ 
+     size_t musicChannelSize;
++    if (!canRead(offset, sizeof(size_t))) {
++        return false;
++    }
+     memcpy(&musicChannelSize, ((char*)data + offset),  sizeof(size_t));
+     offset += sizeof(size_t);
+ 
+-    if (musicChannelSize != sizeof(musicChannel)) {
+-        log_cb(RETRO_LOG_WARN, "mismatch in expected music channel size\n");
++    if (musicChannelSize != sizeof(musicChannel) || !canRead(offset, musicChannelSize)) {
++        if (log_cb) {
++            log_cb(RETRO_LOG_WARN, "mismatch in expected music channel size\n");
++        }
++        return false;
+     }
+ 
+     memcpy(&_audio->getAudioState()->_musicChannel, ((char*)data + offset), musicChannelSize);
+diff --git a/source/vm.cpp b/source/vm.cpp
+index 63a6a63..c38405a 100644
+--- a/source/vm.cpp
++++ b/source/vm.cpp
+@@ -167,21 +167,28 @@ bool _initializeLuaState(lua_State* luaState) {
+         return false;
+     }
+ 
+-    // Push the eris.init_persist_all function on the top of the lua stack (or nil if it doesn't exist)
+-    // we call this function to establish the default global state of things not to save in the save state
+-    // needs to be called after globals are loaded but before the cart is run, or _init is called
+-    //TODO: move these calls to the glue code?
+-    // lua_getglobal(luaState, "eris");
+-	// lua_getfield(luaState, -1, "init_persist_all");
+-
+-    // if (lua_pcall(luaState, 0, 0, 0)){
+-    //     Logger_Write("Error setting up lua persistence: %s\n", lua_tostring(luaState, -1));
+-    //     lua_pop(luaState, 1);
+-    //     return false;
+-    // }
++    // Establish the immutable global baseline before the cart creates its sandbox.
++    // persist_all() later serializes only globals that differ from this baseline.
++    lua_getglobal(luaState, "eris");
++    if (!lua_istable(luaState, -1)) {
++        Logger_Write("Error setting up lua persistence: eris table is missing\n");
++        lua_pop(luaState, 1);
++        return false;
++    }
++    lua_getfield(luaState, -1, "init_persist_all");
++    if (!lua_isfunction(luaState, -1)) {
++        Logger_Write("Error setting up lua persistence: init_persist_all is missing\n");
++        lua_pop(luaState, 2);
++        return false;
++    }
+ 
+-    // //pop the eris.init_persist_all fuction off the stack now that we're done with it
+-    // lua_pop(luaState, 1);
++    if (lua_pcall(luaState, 0, 0, 0) != LUA_OK) {
++        const char* error = lua_tostring(luaState, -1);
++        Logger_Write("Error setting up lua persistence: %s\n", error ? error : "unknown error");
++        lua_pop(luaState, 2); // error and eris
++        return false;
++    }
++    lua_pop(luaState, 1); // eris
+ 
+ 
+     return true;
+@@ -1490,34 +1497,61 @@ std::string Vm::getLuaLine(string filename, int linenumber) {
+ }
+ 
+ 
+-size_t Vm::serializeLuaState(char* dest) {
++size_t Vm::serializeLuaState(char* dest, size_t capacity) {
+     lua_getglobal(_luaState, "eris");
++	if (!lua_istable(_luaState, -1)) {
++		Logger_Write("Error serializing lua state: eris table is missing\n");
++		lua_pop(_luaState, 1);
++		return 0;
++	}
+ 	lua_getfield(_luaState, -1, "persist_all");
++	if (!lua_isfunction(_luaState, -1)) {
++		Logger_Write("Error serializing lua state: persist_all is missing\n");
++		lua_pop(_luaState, 2);
++		return 0;
++	}
+ 
+-	if (lua_pcall(_luaState, 0, 1, 0) != 0) {
+-		std::string e = lua_tostring(_luaState, -1);
+-		lua_pop(_luaState, 1);
++	if (lua_pcall(_luaState, 0, 1, 0) != LUA_OK) {
++		const char* error = lua_tostring(_luaState, -1);
++		Logger_Write("Error serializing lua state: %s\n", error ? error : "unknown error");
++		lua_pop(_luaState, 2); // error and eris
+ 		return 0;
+ 	}
+ 
+-	size_t len;
++	size_t len = 0;
+ 	const char* result = lua_tolstring(_luaState, -1, &len);
++    if (result == nullptr || len == 0 || len > capacity) {
++        Logger_Write("Error serializing lua state: invalid state size %zu (capacity %zu)\n", len, capacity);
++        lua_pop(_luaState, 2);
++        return 0;
++    }
+     memcpy(dest, result, len);
+ 	lua_pop(_luaState, 2);
+ 
+     return len;
+ }
+ 
+-void Vm::deserializeLuaState(const char* src, size_t len) {
++bool Vm::deserializeLuaState(const char* src, size_t len) {
+     lua_getglobal(_luaState, "eris");
++	if (!lua_istable(_luaState, -1)) {
++		Logger_Write("Error restoring lua state: eris table is missing\n");
++		lua_pop(_luaState, 1);
++		return false;
++	}
+ 	lua_getfield(_luaState, -1, "restore_all");
++	if (!lua_isfunction(_luaState, -1)) {
++		Logger_Write("Error restoring lua state: restore_all is missing\n");
++		lua_pop(_luaState, 2);
++		return false;
++	}
+ 	lua_pushlstring(_luaState, src, len);
+ 
+-	if (lua_pcall(_luaState, 1, 0, 0) != 0) {
+-		std::string e = lua_tostring(_luaState, -1);
+-		lua_pop(_luaState, 1);
+-		return;
++	if (lua_pcall(_luaState, 1, 0, 0) != LUA_OK) {
++		const char* error = lua_tostring(_luaState, -1);
++		Logger_Write("Error restoring lua state: %s\n", error ? error : "unknown error");
++		lua_pop(_luaState, 2); // error and eris
++		return false;
+ 	}
+ 	lua_pop(_luaState, 1);
++	return true;
+ }
+-
+diff --git a/source/vm.h b/source/vm.h
+index 7206d7f..cc9a838 100644
+--- a/source/vm.h
++++ b/source/vm.h
+@@ -173,7 +173,6 @@ class Vm {
+     string getCartBreadcrumb();
+     string getCartParam();
+ 
+-    size_t serializeLuaState(char* dest);
+-    void deserializeLuaState(const char* src, size_t len);
++    size_t serializeLuaState(char* dest, size_t capacity);
++    bool deserializeLuaState(const char* src, size_t len);
+ };
+-

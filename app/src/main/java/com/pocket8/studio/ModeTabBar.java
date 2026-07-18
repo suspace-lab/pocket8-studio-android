@@ -1,5 +1,6 @@
 package com.pocket8.studio;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.drawable.Drawable;
 import android.view.Gravity;
@@ -11,6 +12,7 @@ import android.widget.TextView;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+@SuppressLint("ViewConstructor")
 final class ModeTabBar extends HorizontalScrollView {
     interface Listener { void onModeSelected(String mode); }
 
@@ -64,6 +66,12 @@ final class ModeTabBar extends HorizontalScrollView {
 
     String selectedMode() { return selectedMode; }
 
+    void setCompact(boolean compact) {
+        int horizontal = IdeTheme.dp(getContext(), IdeTheme.SPACE_2);
+        int vertical = IdeTheme.dp(getContext(), compact ? 0 : 5);
+        setPadding(horizontal, vertical, horizontal, vertical);
+    }
+
     private void addTab(String mode, String label, String description, Listener listener) {
         TextView tab = new TextView(getContext());
         tab.setText(label);
@@ -74,7 +82,13 @@ final class ModeTabBar extends HorizontalScrollView {
         tab.setFocusable(true);
         tab.setClickable(true);
         IdeTheme.text(tab, 13, IdeTheme.TEXT_SECONDARY, false);
-        tab.setOnClickListener(view -> listener.onModeSelected(mode));
+        tab.setOnClickListener(view -> {
+            // Keep visual and accessibility selection state synchronous with the tap.
+            // The listener also updates the editor, but that work may cross the WebView
+            // bridge and must not leave TalkBack announcing the previous tab meanwhile.
+            setSelectedMode(mode);
+            listener.onModeSelected(mode);
+        });
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.MATCH_PARENT);
         params.setMarginEnd(IdeTheme.dp(getContext(), 6));

@@ -3,21 +3,29 @@ package com.pocket8.studio;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.annotation.SuppressLint;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.graphics.Bitmap;
 import android.graphics.Typeface;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.provider.OpenableColumns;
+import android.text.Editable;
 import android.text.InputType;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.Menu;
 import android.view.SubMenu;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.view.ContextThemeWrapper;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -33,11 +41,16 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
 public final class MainActivity extends Activity implements EditorBridge.Host {
     private static final int REQUEST_IMPORT = 41;
@@ -52,15 +65,19 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
     private NativeRuntime runtime;
     private RuntimeView runtimeView;
     private EditorWebView editor;
+    private boolean editorReady;
     private BillingManager billing;
     private ProjectStore.Project currentProject;
     private byte[] pendingExport;
 
     private LinearLayout root;
+    private View topAppBar;
+    private ProjectHomeView projectHome;
     private LinearLayout editorColumn;
     private ModeTabBar modeTabs;
     private FrameLayout editorFrame;
     private View fileTabs;
+    private LinearLayout fileTabsRow;
     private EditorStatusBar editorStatus;
     private QuickToolsBar quickTools;
     private ProblemsPanel problemsPanel;
@@ -99,8 +116,9 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(IdeTheme.BACKGROUND_APP);
-        root.setOnApplyWindowInsetsListener((view, insets) -> { applyRootInsets(insets); return insets; });
-        root.addView(buildTopAppBar(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64)));
+        root.setOnApplyWindowInsetsListener((view, insets) -> applyRootInsets(insets));
+        topAppBar = buildTopAppBar();
+        root.addView(topAppBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64)));
 
         modeTabs = new ModeTabBar(this, this::selectMode);
         root.addView(modeTabs, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(54)));
@@ -140,13 +158,58 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
         editorColumn.addView(quickTools, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         content.addView(editorColumn, fill());
 
-        runtimeView = new RuntimeView(this, runtime, error -> {
-            showEditor();
-            editor.showRuntimeError(error);
-            showMessage(error);
+        runtimeView = new RuntimeView(this, runtime, new RuntimeView.Listener() {
+            @Override public void onRuntimeError(String error) {
+                showEditor();
+                editor.showRuntimeError(error);
+                showMessage(error);
+            }
+
+            @Override public void onExit() { showEditor(); }
+
+            @Override public void onMenu() { showPlayerMenu(); }
+
+            @Override public void onSpeedMenu(int currentIndex) { showSpeedMenu(currentIndex); }
+
+            @Override public boolean onSaveState() {
+                boolean saved = runtime.saveState();
+                showMessage(saved ? "State saved" : "Could not save state");
+                return saved;
+            }
+
+            @Override public boolean onLoadState() {
+                boolean loaded = runtime.loadState();
+                showMessage(loaded ? "State loaded" : "No compatible state is available");
+                return loaded;
+            }
+
+            @Override public void onScreenshot(Bitmap bitmap) { saveRuntimeScreenshot(bitmap); }
+
+            @Override public void onRestart() {
+                runtime.reset();
+                showMessage("Cart restarted");
+            }
+
+            @Override public void onControls() { showPlayerControls(); }
         });
         runtimeView.setVisibility(View.GONE);
         content.addView(runtimeView, fill());
+        projectHome = new ProjectHomeView(this, new ProjectHomeView.Listener() {
+            @Override public void onOpenProject(String projectId) {
+                editor.openProject(projectId, false);
+                showEditor();
+            }
+
+            @Override public void onCreateProject() { promptNewProject(); }
+
+            @Override public void onCreateFile(String projectId) { promptNewCodeFile(projectId); }
+
+            @Override public void onImportDocument() { importDocument(); }
+
+            @Override public void onImportGitHub() { promptGitHubImport(); }
+        });
+        projectHome.setVisibility(View.GONE);
+        content.addView(projectHome, fill());
         root.addView(content, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         setContentView(root);
         root.requestApplyInsets();
@@ -169,7 +232,7 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
         identity.setGravity(Gravity.CENTER_VERTICAL);
         identity.setPadding(dp(4), 0, dp(8), 0);
         projectTitle = new TextView(this);
-        projectTitle.setText("Loading…");
+        projectTitle.setText(R.string.app_loading);
         projectTitle.setSingleLine(true);
         projectTitle.setEllipsize(TextUtils.TruncateAt.END);
         IdeTheme.text(projectTitle, 15, IdeTheme.TEXT_PRIMARY, true);
@@ -221,32 +284,47 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
         scroll.setHorizontalScrollBarEnabled(false);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(IdeTheme.SURFACE_PRIMARY);
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(8), dp(5), dp(8), dp(5));
-        TextView main = pill("main.lua", true);
-        main.setContentDescription("Current file main.lua");
-        row.addView(main, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)));
-        TextView add = pill("＋", false);
-        add.setContentDescription("Add file");
-        add.setOnClickListener(view -> showMessage("PICO-8 carts currently use one Lua source. Multi-file tabs are ready for a future preprocessor."));
-        LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(dp(44), dp(42));
-        addParams.setMarginStart(dp(7));
-        row.addView(add, addParams);
-        scroll.addView(row, new HorizontalScrollView.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        fileTabsRow = new LinearLayout(this);
+        fileTabsRow.setGravity(Gravity.CENTER_VERTICAL);
+        fileTabsRow.setPadding(dp(8), dp(5), dp(8), dp(5));
+        updateCodeTabs(new JSONArray().put("main.lua"), 0);
+        scroll.addView(fileTabsRow, new HorizontalScrollView.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
         return scroll;
+    }
+
+    private void updateCodeTabs(JSONArray tabs, int current) {
+        if (fileTabsRow == null) return;
+        fileTabsRow.removeAllViews();
+        int count = Math.max(1, tabs == null ? 0 : tabs.length());
+        for (int index = 0; index < count; index++) {
+            String name = tabs == null ? "main.lua" : tabs.optString(index, "tab" + (index + 1) + ".lua");
+            final int selectedIndex = index;
+            TextView tab = pill(name, index == current);
+            tab.setContentDescription((index == current ? "Current file " : "Open file ") + name);
+            tab.setOnClickListener(view -> editor.selectCodeTab(selectedIndex));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42));
+            if (index > 0) params.setMarginStart(dp(8));
+            fileTabsRow.addView(tab, params);
+        }
+        TextView add = pill("＋", false);
+        add.setContentDescription("Add code file");
+        add.setOnClickListener(view -> promptNewCodeFile(currentProject == null ? null : currentProject.id));
+        LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(dp(44), dp(42));
+        addParams.setMarginStart(dp(8));
+        fileTabsRow.addView(add, addParams);
     }
 
     private void selectMode(String mode) {
         if (!EditorSessionState.isMode(mode)) return;
         if (runtimeView.getVisibility() == View.VISIBLE) showEditor();
-        session.mode = mode;
-        modeTabs.setSelectedMode(mode);
+        String tabMode = "flags".equals(mode) || "label".equals(mode) ? "sprite" : mode;
+        session.mode = tabMode;
+        modeTabs.setSelectedMode(tabMode);
         editor.setMode(mode);
-        boolean code = "code".equals(mode);
-        fileTabs.setVisibility(code ? View.VISIBLE : View.GONE);
+        boolean code = "code".equals(tabMode);
         editorStatus.setVisibility(code ? View.VISIBLE : View.GONE);
         quickTools.setVisibility(code ? View.VISIBLE : View.GONE);
+        updateResponsiveLayout();
         if (!code) {
             problemsPanel.close();
             hideKeyboard();
@@ -283,6 +361,7 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
         JSONObject data = message.data;
         switch (message.type) {
             case "editorReady":
+                editorReady = true;
                 selectMode(session.mode);
                 editor.restoreState(session.selectionFrom, session.selectionTo, session.scrollTop);
                 break;
@@ -317,11 +396,29 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
             case "diagnosticsChanged":
                 updateProblems(data.optJSONArray("items"));
                 break;
-            case "modeChanged":
-                if (EditorSessionState.isMode(data.optString("mode"))) session.mode = data.optString("mode");
+            case "completionVisibilityChanged":
+                problemsPanel.setCompletionVisible(data.optBoolean("visible"));
                 break;
+            case "modeChanged": {
+                String mode = data.optString("mode");
+                if (!EditorSessionState.isMode(mode)) break;
+                session.mode = mode;
+                modeTabs.setSelectedMode(mode);
+                boolean code = "code".equals(mode);
+                editorStatus.setVisibility(code ? View.VISIBLE : View.GONE);
+                quickTools.setVisibility(code ? View.VISIBLE : View.GONE);
+                updateResponsiveLayout();
+                if (!code) {
+                    problemsPanel.close();
+                    hideKeyboard();
+                }
+                break;
+            }
             case "runStateChanged":
                 setRunState(data.optString("state", "idle"));
+                break;
+            case "codeTabsChanged":
+                updateCodeTabs(data.optJSONArray("tabs"), Math.max(0, data.optInt("current", 0)));
                 break;
             case "projectRenamed": {
                 JSONObject project = data.optJSONObject("project");
@@ -330,6 +427,8 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
             }
         }
     }
+
+    boolean isEditorReady() { return editorReady; }
 
     private void updateProblems(JSONArray items) {
         problems.clear();
@@ -363,10 +462,10 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
 
     private void setSaveState(String state, String message) {
         switch (state) {
-            case "unsaved": saveStatus.setText("● Unsaved"); saveStatus.setTextColor(IdeTheme.WARNING); break;
-            case "saving": saveStatus.setText("◌ Saving…"); saveStatus.setTextColor(IdeTheme.TEXT_SECONDARY); break;
-            case "error": saveStatus.setText("● " + (message == null || message.isEmpty() ? "Problem" : "Problem")); saveStatus.setTextColor(IdeTheme.ERROR); break;
-            default: saveStatus.setText("● Saved"); saveStatus.setTextColor(IdeTheme.SUCCESS); break;
+            case "unsaved": saveStatus.setText(R.string.save_status_unsaved); saveStatus.setTextColor(IdeTheme.WARNING); break;
+            case "saving": saveStatus.setText(R.string.save_status_saving); saveStatus.setTextColor(IdeTheme.TEXT_SECONDARY); break;
+            case "error": saveStatus.setText(R.string.save_status_problem); saveStatus.setTextColor(IdeTheme.ERROR); break;
+            default: saveStatus.setText(R.string.save_status_saved); saveStatus.setTextColor(IdeTheme.SUCCESS); break;
         }
         saveStatus.setContentDescription(saveStatus.getText());
     }
@@ -375,7 +474,7 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
         boolean starting = "starting".equals(state);
         boolean running = "running".equals(state) || runtimeView != null && runtimeView.getVisibility() == View.VISIBLE;
         runProgress.setVisibility(starting ? View.VISIBLE : View.GONE);
-        runLabel.setText(starting ? "Starting…" : running ? "■ Stop" : "▶ Run");
+        runLabel.setText(starting ? R.string.run_starting : running ? R.string.action_stop : R.string.action_run);
         runButton.setEnabled(!starting);
         runButton.setAlpha(starting ? .72f : 1f);
         runButton.setContentDescription(starting ? "Starting cart" : running ? "Stop cart" : "Run cart");
@@ -387,6 +486,7 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
             projectTitle.setText(cartFilename(project.name));
             projectTitle.setContentDescription("Current cart " + cartFilename(project.name));
             setSaveState("saved", null);
+            if (projectHome != null && projectHome.getVisibility() == View.VISIBLE) refreshProjectHome();
         });
     }
 
@@ -405,9 +505,14 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
 
     private void showRuntime() {
         problemsPanel.close();
+        projectHome.setVisibility(View.GONE);
+        topAppBar.setVisibility(View.GONE);
         editorColumn.setVisibility(View.GONE);
         modeTabs.setVisibility(View.GONE);
+        runtimeView.setCartTitle(currentProject == null ? "PICO-8 Cart" : currentProject.name);
         runtimeView.setVisibility(View.VISIBLE);
+        getWindow().setNavigationBarColor(PlayerTheme.DEVICE);
+        applyRootPadding(false, systemBottomInset);
         runtimeView.setActive(true);
         setRunState("running");
     }
@@ -415,10 +520,122 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
     private void showEditor() {
         runtimeView.setActive(false);
         runtimeView.setVisibility(View.GONE);
+        projectHome.setVisibility(View.GONE);
+        topAppBar.setVisibility(View.VISIBLE);
         modeTabs.setVisibility(View.VISIBLE);
         editorColumn.setVisibility(View.VISIBLE);
+        getWindow().setNavigationBarColor(IdeTheme.BACKGROUND_APP);
+        applyRootPadding(false, systemBottomInset);
         setRunState("idle");
         selectMode(session.mode);
+    }
+
+    private void showProjectHome() {
+        runtimeView.setActive(false);
+        runtimeView.setVisibility(View.GONE);
+        problemsPanel.close();
+        editor.flushSave();
+        topAppBar.setVisibility(View.GONE);
+        modeTabs.setVisibility(View.GONE);
+        editorColumn.setVisibility(View.GONE);
+        projectHome.setVisibility(View.VISIBLE);
+        getWindow().setNavigationBarColor(IdeTheme.BACKGROUND_APP);
+        applyRootPadding(false, systemBottomInset);
+        setRunState("idle");
+        refreshProjectHome();
+    }
+
+    private void refreshProjectHome() {
+        try {
+            projectHome.showProjects(store.list(), currentProject == null ? "" : currentProject.id);
+        } catch (Exception error) {
+            showMessage(error.getMessage() == null ? "Could not load projects" : error.getMessage());
+        }
+    }
+
+    private void showSpeedMenu(int currentIndex) {
+        String[] speeds = {"0.5×", "1×", "2×", "4×"};
+        new AlertDialog.Builder(this)
+                .setTitle("Playback speed")
+                .setSingleChoiceItems(speeds, PlayerSpeed.clampIndex(currentIndex), (dialog, which) -> {
+                    runtimeView.setSpeedIndex(which);
+                    dialog.dismiss();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void showPlayerMenu() {
+        String[] actions = {"Screenshot", "Restart cart", "Controls",
+                "Clear runtime data…", "Back to editor"};
+        new AlertDialog.Builder(this)
+                .setTitle("Player menu")
+                .setItems(actions, (dialog, which) -> {
+                    switch (which) {
+                        case 0: saveRuntimeScreenshot(runtimeView.snapshotFrame()); break;
+                        case 1: runtimeView.restartCart(); break;
+                        case 2: showPlayerControls(); break;
+                        case 3: confirmClearRuntimeData(); break;
+                        case 4: showEditor(); break;
+                        default: break;
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void showPlayerControls() {
+        new AlertDialog.Builder(this)
+                .setTitle("Player controls")
+                .setMessage("Touch\n"
+                        + "D-pad  Move\nA  PICO-8 ❎\nB  PICO-8 🅾️\n"
+                        + "Menu  PICO-8 menu button\nSpeed  0.5× / 1× / 2× / 4×\n\n"
+                        + "Keyboard / controller\nArrow keys  Move\nX / gamepad A  ❎\n"
+                        + "Z / gamepad B  🅾️\nEnter / Start  PICO-8 menu button")
+                .setPositiveButton("Close", null)
+                .show();
+    }
+
+    private void saveRuntimeScreenshot(Bitmap bitmap) {
+        String cart = currentProject == null ? "pico8" : safeFilename(currentProject.name);
+        String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
+        String filename = cart + "-" + stamp + ".png";
+        Uri pendingUri = null;
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Images.Media.DISPLAY_NAME, filename);
+                values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
+                values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Pocket8");
+                values.put(MediaStore.Images.Media.IS_PENDING, 1);
+                pendingUri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                if (pendingUri == null) throw new IllegalStateException("Could not create screenshot");
+                try (OutputStream output = getContentResolver().openOutputStream(pendingUri)) {
+                    if (output == null || !bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+                        throw new IllegalStateException("Could not encode screenshot");
+                    }
+                }
+                values.clear();
+                values.put(MediaStore.Images.Media.IS_PENDING, 0);
+                getContentResolver().update(pendingUri, values, null, null);
+                pendingUri = null;
+                showMessage("Screenshot saved to Pictures/Pocket8");
+            } else {
+                File directory = new File(getExternalFilesDir(Environment.DIRECTORY_PICTURES), "Pocket8");
+                if (!directory.mkdirs() && !directory.isDirectory()) throw new IllegalStateException("Could not create screenshot folder");
+                try (FileOutputStream output = new FileOutputStream(new File(directory, filename))) {
+                    if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+                        throw new IllegalStateException("Could not encode screenshot");
+                    }
+                }
+                showMessage("Screenshot saved to the app Pictures folder");
+            }
+        } catch (Exception error) {
+            if (pendingUri != null) getContentResolver().delete(pendingUri, null, null);
+            showMessage("Screenshot failed: " + (error.getMessage() == null ? "unknown error" : error.getMessage()));
+        } finally {
+            bitmap.recycle();
+        }
     }
 
     @Override public void clearRuntimeData(String projectId) {
@@ -437,9 +654,13 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
     @Override public void purchasePro() { runOnUiThread(() -> billing.purchase()); }
 
     private void showOverflowMenu(View anchor) {
-        PopupMenu popup = new PopupMenu(this, anchor);
+        boolean waitForIme = keyboardVisible;
+        hideKeyboard();
+        editor.clearFocus();
+        anchor.requestFocus();
+        PopupMenu popup = new PopupMenu(new ContextThemeWrapper(this, R.style.AppPopupMenuTheme), anchor);
         Menu menu = popup.getMenu();
-        menu.add("Projects…").setOnMenuItemClickListener(item -> { showProjectPicker(); return true; });
+        menu.add("Carts…").setOnMenuItemClickListener(item -> { showProjectPicker(); return true; });
         menu.add("New cart…").setOnMenuItemClickListener(item -> { promptNewProject(); return true; });
         menu.add("Rename cart…").setOnMenuItemClickListener(item -> { promptRename(); return true; });
         menu.add("Duplicate cart").setOnMenuItemClickListener(item -> { duplicateProject(); return true; });
@@ -450,12 +671,12 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
         documents.add("Export PICO-8 source (.p8)…").setOnMenuItemClickListener(item -> { requestEditorExport(false); return true; });
         documents.add("Export playable HTML…").setOnMenuItemClickListener(item -> { requestEditorExport(true); return true; });
         SubMenu advanced = menu.addSubMenu("More editors");
-        advanced.add("Sprite flags").setOnMenuItemClickListener(item -> { selectMode("flags"); return true; });
-        advanced.add("Cartridge label").setOnMenuItemClickListener(item -> { selectMode("label"); return true; });
+        advanced.add("Sprite Flags").setOnMenuItemClickListener(item -> { selectMode("flags"); return true; });
+        advanced.add("Cartridge Label").setOnMenuItemClickListener(item -> { selectMode("label"); return true; });
         menu.add("Clear runtime save data…").setOnMenuItemClickListener(item -> { confirmClearRuntimeData(); return true; });
         menu.add("Pocket-8 Pro…").setOnMenuItemClickListener(item -> { showPro(); return true; });
         menu.add("About & licenses").setOnMenuItemClickListener(item -> { showAbout(); return true; });
-        popup.show();
+        if (waitForIme) anchor.postDelayed(popup::show, 140); else popup.show();
     }
 
     private void showProjectPicker() {
@@ -485,8 +706,23 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
                 ProjectStore.Project project = store.create(name, ProjectStore.DEFAULT_CART);
                 onProjectChanged(project);
                 editor.openProject(project.id, true);
+                showEditor();
                 selectMode("code");
             } catch (Exception error) { showMessage(error.getMessage()); }
+        });
+    }
+
+    private void promptNewCodeFile(String projectId) {
+        String target = projectId != null ? projectId : currentProject == null ? null : currentProject.id;
+        if (target == null) {
+            showMessage("Create a cart before adding a code file");
+            return;
+        }
+        prompt("New code file", "helpers.lua", "Create", name -> {
+            editor.openProject(target, false);
+            editor.addCodeTab(name);
+            showEditor();
+            selectMode("code");
         });
     }
 
@@ -564,7 +800,7 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
 
     private void showAbout() {
         TextView text = new TextView(this);
-        text.setText("Pocket-8 Studio\n\nUnofficial, local-first fantasy-console creator. Not affiliated with or endorsed by Lexaloffle Games.\n\n" + readNotices());
+        text.setText(getString(R.string.about_content, readNotices()));
         text.setTextIsSelectable(true);
         text.setPadding(dp(20), dp(12), dp(20), dp(24));
         text.setTypeface(Typeface.MONOSPACE);
@@ -603,8 +839,14 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
         input.setPadding(dp(14), 0, dp(14), 0);
         input.setBackground(IdeTheme.bordered(this, IdeTheme.SURFACE_CONTROL, IdeTheme.RADIUS_CONTROL, IdeTheme.BORDER_STRONG));
         LinearLayout host = new LinearLayout(this);
+        host.setOrientation(LinearLayout.VERTICAL);
         host.setPadding(dp(20), dp(8), dp(20), 0);
         host.addView(input, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
+        TextView error = validationMessage();
+        LinearLayout.LayoutParams errorParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        errorParams.topMargin = dp(6);
+        host.addView(error, errorParams);
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(title)
                 .setView(host)
@@ -612,9 +854,11 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
                 .setPositiveButton(positive, null)
                 .create();
         dialog.setOnShowListener(ignored -> {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            TextView confirm = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            bindRequiredInput(input, error, confirm);
+            confirm.setOnClickListener(view -> {
                 String value = input.getText().toString().trim();
-                if (value.isEmpty()) { input.setError("Name is required"); return; }
+                if (value.isEmpty()) return;
                 result.onResult(value.substring(0, Math.min(80, value.length())));
                 dialog.dismiss();
             });
@@ -629,6 +873,87 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
                 .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,
                         new String[]{"text/plain", "application/octet-stream", "image/png"});
         startActivityForResult(intent, REQUEST_IMPORT);
+    }
+
+    private void promptGitHubImport() {
+        EditText input = new EditText(this);
+        input.setSingleLine(false);
+        input.setMinLines(2);
+        input.setHint("https://github.com/owner/repo/blob/main/game.p8");
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        input.setPadding(dp(14), dp(10), dp(14), dp(10));
+        input.setBackground(IdeTheme.bordered(this, IdeTheme.SURFACE_CONTROL,
+                IdeTheme.RADIUS_CONTROL, IdeTheme.BORDER_STRONG));
+        LinearLayout host = new LinearLayout(this);
+        host.setOrientation(LinearLayout.VERTICAL);
+        host.setPadding(dp(20), dp(8), dp(20), 0);
+        host.addView(input, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(88)));
+        TextView error = validationMessage();
+        LinearLayout.LayoutParams errorParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        errorParams.topMargin = dp(6);
+        host.addView(error, errorParams);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Import from GitHub")
+                .setMessage("Paste a public GitHub .p8 or .png file URL. You can also share a public file URL from the GitHub app to Pocket-8.")
+                .setView(host)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Import", null)
+                .create();
+        dialog.setOnShowListener(ignored -> {
+            TextView confirm = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            bindRequiredInput(input, error, confirm);
+            confirm.setOnClickListener(view -> {
+                    String url = input.getText().toString().trim();
+                    try { GitHubImporter.rawUrl(url); }
+                    catch (Exception invalid) {
+                        error.setText(invalid.getMessage());
+                        error.setVisibility(View.VISIBLE);
+                        return;
+                    }
+                    dialog.dismiss();
+                    importFromGitHub(url);
+                });
+        });
+        dialog.show();
+    }
+
+    private TextView validationMessage() {
+        TextView message = new TextView(this);
+        message.setVisibility(View.GONE);
+        message.setGravity(Gravity.START);
+        message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        IdeTheme.text(message, 12, IdeTheme.ERROR, false);
+        return message;
+    }
+
+    private void bindRequiredInput(EditText input, TextView error, TextView confirm) {
+        confirm.setEnabled(!input.getText().toString().trim().isEmpty());
+        input.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable value) {
+                confirm.setEnabled(!value.toString().trim().isEmpty());
+                error.setVisibility(View.GONE);
+            }
+        });
+    }
+
+    private void importFromGitHub(String url) {
+        showMessage("Downloading from GitHub…");
+        new Thread(() -> {
+            try {
+                byte[] bytes = GitHubImporter.download(url, MAX_IMPORT_BYTES);
+                String name = GitHubImporter.filename(url);
+                runOnUiThread(() -> {
+                    try { importBytes(bytes, name); }
+                    catch (Exception error) { showMessage(error.getMessage()); }
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> showMessage("GitHub import failed: "
+                        + (error.getMessage() == null ? "unknown error" : error.getMessage())));
+            }
+        }, "pocket8-github-import").start();
     }
 
     private void requestEditorExport(boolean html) {
@@ -667,8 +992,10 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
                 output.write(buffer, 0, read);
             }
         }
-        byte[] bytes = output.toByteArray();
-        String name = displayName(uri);
+        importBytes(output.toByteArray(), displayName(uri));
+    }
+
+    private void importBytes(byte[] bytes, String name) throws Exception {
         if (isPng(bytes)) {
             String identity = "import-" + Integer.toHexString(java.util.Arrays.hashCode(bytes));
             runtime.loadCart(bytes, name, identity);
@@ -684,6 +1011,7 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
         ProjectStore.Project project = store.create(withoutExtension(name), source);
         onProjectChanged(project);
         editor.openProject(project.id, true);
+        showEditor();
         selectMode("code");
     }
 
@@ -701,7 +1029,18 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
             editor.postDelayed(() -> {
                 try { importUri(intent.getData()); } catch (Exception error) { showMessage(error.getMessage()); }
             }, 600);
+        } else if (intent != null && Intent.ACTION_SEND.equals(intent.getAction())) {
+            String shared = intent.getStringExtra(Intent.EXTRA_TEXT);
+            if (shared != null && shared.contains("github.com")) {
+                editor.postDelayed(() -> importFromGitHub(shared.trim()), 600);
+            }
         }
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIncomingIntent(intent);
     }
 
     private String displayName(Uri uri) {
@@ -715,7 +1054,38 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
     }
 
     private void updateResponsiveLayout() {
-        if (quickTools != null) quickTools.setCompact(keyboardVisible || isCompactHeight());
+        int screenHeightDp = getResources().getConfiguration().screenHeightDp;
+        boolean compactChrome = EditorChromeLayout.useCompactChrome(
+                screenHeightDp, keyboardVisible);
+        boolean imeFocusMode = EditorChromeLayout.useImeFocusMode(
+                screenHeightDp, keyboardVisible, session.mode);
+        boolean editorVisible = editorColumn != null && editorColumn.getVisibility() == View.VISIBLE;
+        if (topAppBar != null) {
+            if (editorVisible) topAppBar.setVisibility(imeFocusMode ? View.GONE : View.VISIBLE);
+            updateHeight(topAppBar, EditorChromeLayout.topAppBarHeight(compactChrome));
+            topAppBar.setPadding(dp(8), dp(compactChrome ? 4 : 6), dp(8), dp(compactChrome ? 4 : 6));
+        }
+        if (modeTabs != null) {
+            if (editorVisible) modeTabs.setVisibility(imeFocusMode ? View.GONE : View.VISIBLE);
+            modeTabs.setCompact(compactChrome);
+            updateHeight(modeTabs, EditorChromeLayout.modeTabsHeight(compactChrome));
+        }
+        if (fileTabs != null) {
+            fileTabs.setVisibility(EditorChromeLayout.showFileTabs(session.mode, compactChrome)
+                    ? View.VISIBLE : View.GONE);
+        }
+        if (editorStatus != null) {
+            editorStatus.setVisibility("code".equals(session.mode) && !imeFocusMode ? View.VISIBLE : View.GONE);
+            LinearLayout.LayoutParams status = (LinearLayout.LayoutParams) editorStatus.getLayoutParams();
+            status.height = dp(EditorChromeLayout.statusBarHeight(compactChrome));
+            status.topMargin = dp(compactChrome ? 0 : 4);
+            editorStatus.setLayoutParams(status);
+        }
+        if (quickTools != null) {
+            quickTools.setVisibility("code".equals(session.mode) && !imeFocusMode ? View.VISIBLE : View.GONE);
+            quickTools.setCompact(compactChrome);
+        }
+        if (imeFocusMode && problemsPanel != null && problemsPanel.isExpanded()) problemsPanel.close();
         if (editorFrame != null && problemsPanel != null && editorFrame.getHeight() > 0) {
             FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) problemsPanel.getLayoutParams();
             params.height = Math.min(editorFrame.getHeight(),
@@ -731,9 +1101,19 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
         }
     }
 
-    private boolean isCompactHeight() { return getResources().getConfiguration().screenHeightDp < 560; }
+    private boolean isCompactHeight() {
+        return EditorChromeLayout.isCompactHeight(getResources().getConfiguration().screenHeightDp);
+    }
 
-    private void applyRootInsets(WindowInsets insets) {
+    private void updateHeight(View view, int heightDp) {
+        ViewGroup.LayoutParams params = view.getLayoutParams();
+        int height = dp(heightDp);
+        if (params.height == height) return;
+        params.height = height;
+        view.setLayoutParams(params);
+    }
+
+    private WindowInsets applyRootInsets(WindowInsets insets) {
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
             android.graphics.Insets ime = insets.getInsets(WindowInsets.Type.ime());
@@ -741,19 +1121,34 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
             systemBottomInset = bars.bottom;
             applyRootPadding(insets.isVisible(WindowInsets.Type.ime()),
                     Math.max(bars.bottom, ime.bottom));
+            // Root owns system-bar and IME spacing. Zero those types before the
+            // insets reach WebView so its visual viewport cannot apply the same
+            // keyboard offset a second time on newer WebView versions.
+            return new WindowInsets.Builder(insets)
+                    .setInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime(),
+                            android.graphics.Insets.NONE)
+                    .build();
         } else {
             systemTopInset = insets.getSystemWindowInsetTop();
             systemBottomInset = insets.getSystemWindowInsetBottom();
             applyRootPadding(false, systemBottomInset);
+            return insets.replaceSystemWindowInsets(0, 0, 0, 0);
         }
     }
 
     private void applyRootPadding(boolean imeVisible, int bottomInset) {
+        boolean imeVisibilityChanged = keyboardVisible != imeVisible;
         keyboardVisible = imeVisible;
-        int bottom = imeVisible ? Math.max(systemBottomInset, bottomInset) : systemBottomInset;
-        if (root.getPaddingTop() == systemTopInset && root.getPaddingBottom() == bottom) return;
+        if (imeVisibilityChanged && editor != null) editor.setImeVisible(imeVisible);
+        boolean playerVisible = runtimeView != null && runtimeView.getVisibility() == View.VISIBLE;
+        int bottom = playerVisible ? 0
+                : imeVisible ? Math.max(systemBottomInset, bottomInset) : systemBottomInset;
+        if (runtimeView != null) runtimeView.setBottomSafeInset(systemBottomInset);
+        if (root.getPaddingTop() == systemTopInset && root.getPaddingBottom() == bottom) {
+            if (imeVisibilityChanged) root.post(this::updateResponsiveLayout);
+            return;
+        }
         root.setPadding(0, systemTopInset, 0, bottom);
-        if (quickTools != null) quickTools.setCompact(keyboardVisible || isCompactHeight());
         root.post(this::updateResponsiveLayout);
     }
 
@@ -801,7 +1196,8 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
 
     @Override protected void onPause() {
         runtimeView.setActive(false);
-        runtime.saveState();
+        // Manual Save is an explicit slot. Do not overwrite it with the current
+        // machine state merely because the Activity is being backgrounded.
         editor.flushSave();
         super.onPause();
     }
@@ -827,8 +1223,9 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
 
     private void handleBack() {
         if (runtimeView.getVisibility() == View.VISIBLE) showEditor();
+        else if (projectHome.getVisibility() == View.VISIBLE) finishAfterTransition();
         else if (problemsPanel.isExpanded()) problemsPanel.close();
-        else finishAfterTransition();
+        else showProjectHome();
     }
 
     @SuppressLint("GestureBackNavigation") @Override public void onBackPressed() { handleBack(); }

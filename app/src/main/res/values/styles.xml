@@ -6,7 +6,25 @@
         <item name="android:statusBarColor">#080A0F</item>
         <item name="android:navigationBarColor">#080A0F</item>
         <item name="android:colorAccent">#596AA5</item>
+        <item name="android:textColorPrimary">#F1F3F5</item>
+        <item name="android:textColorSecondary">#A7AFBD</item>
+        <item name="android:alertDialogTheme">@style/AppAlertDialogTheme</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowActionModeOverlay">true</item>
+    </style>
+
+    <style name="AppAlertDialogTheme" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">#151A24</item>
+        <item name="android:colorAccent">#8190C5</item>
+        <item name="android:textColorPrimary">#F1F3F5</item>
+        <item name="android:textColorSecondary">#A7AFBD</item>
+    </style>
+
+    <style name="AppPopupMenuTheme" parent="@style/AppTheme">
+        <item name="android:popupMenuStyle">@style/AppPopupMenuStyle</item>
+    </style>
+
+    <style name="AppPopupMenuStyle" parent="android:style/Widget.Material.PopupMenu">
+        <item name="android:popupBackground">#151A24</item>
     </style>
 </resources>

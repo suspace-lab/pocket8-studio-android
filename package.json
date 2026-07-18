@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "build:editor": "esbuild editor-src/index.js --bundle --minify --format=iife --outfile=app/src/main/assets/editor/codemirror.js",
-    "test:editor": "node tests/editor-logic.test.mjs"
+    "test:editor": "node tests/editor-logic.test.mjs && node tests/sfx-editor-core.test.js && node tests/music-editor-core.test.js && node tests/cart-core.test.js"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.18.7",
