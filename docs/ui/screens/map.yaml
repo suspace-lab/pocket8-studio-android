@@ -1,0 +1,18 @@
+schema: 1
+screen: map
+title: Map editor
+capture:
+  target: map
+  ready_marker: Map editor, selected
+  settle_ms: 700
+structure: [top_app_bar, mode_tabs, map_tools, coordinate_steppers, map_grid, shared_sprite_picker, memory_notice]
+layout:
+  sprite_picker:
+    component: SpriteBankPicker
+    shared_with: sprite_editor
+    parts: [bank_selector, horizontal_sprite_strip, bank_expand, full_bank_grid]
+acceptance:
+  - { id: map.marker, type: accessibility_exists, value: Map editor, selected }
+  - { id: map.mode_touch_targets, type: minimum_touch_target, minimum_dp: 44 }
+  - { id: map.editor_visible, type: screenshot_present }
+  - { id: map.shared_sprite_picker, type: accessibility_exists, value: Map sprite selector }

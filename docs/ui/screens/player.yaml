@@ -1,0 +1,21 @@
+schema: 1
+screen: player
+title: Player portrait
+capture:
+  target: player
+  ready_marker: Pause game
+  settle_ms: 1200
+structure:
+  - player_header
+  - game_viewport
+  - utility_actions: [pause, save, load, more]
+  - speed_selector
+  - dpad
+  - action_buttons: [b, a]
+  - game_menu
+acceptance:
+  - { id: player.marker, type: accessibility_exists, value: Pause game }
+  - { id: player.utility_equal_size, type: equal_virtual_bounds, elements: [Pause game, Save state, Load state, More player actions] }
+  - { id: player.action_equal_size, type: equal_virtual_bounds, elements: [B button, A button] }
+  - { id: player.touch_targets, type: minimum_touch_target, minimum_dp: 44 }
+  - { id: player.menu_visible, type: accessibility_exists, value: Game menu button }

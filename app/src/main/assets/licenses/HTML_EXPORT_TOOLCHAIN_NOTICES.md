@@ -1,6 +1,6 @@
 # HTML export toolchain notices
 
-The standalone HTML player contains WebAssembly generated with Emscripten 6.0.1 and linked with parts of its system libraries. It also contains the pinned FAKE-08 core and the runtime components listed in the main Pocket-8 Studio third-party notices.
+The standalone HTML player contains WebAssembly generated with Emscripten 6.0.1 and linked with parts of its system libraries. It also contains the pinned FAKE-08 core and the runtime components listed in the main Pixtridge third-party notices.
 
 ## Emscripten
 

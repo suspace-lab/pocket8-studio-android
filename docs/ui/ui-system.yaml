@@ -1,0 +1,67 @@
+schema: 1
+name: Pixtridge Android UI
+
+reference_device:
+  name: Pixel 10
+  orientation: portrait
+  viewport_dp: { width: 360, height: 800 }
+  density: 3
+  font_scale: 1.0
+  theme: dark
+
+colors:
+  background_app: "#080A0F"
+  background_editor: "#0B0E14"
+  surface_primary: "#10141C"
+  surface_raised: "#151A24"
+  surface_control: "#1A202B"
+  surface_control_pressed: "#222A38"
+  border_subtle: "#242B36"
+  border_strong: "#343D4C"
+  text_primary: "#F1F3F5"
+  text_secondary: "#A7AFBD"
+  text_muted: "#707887"
+  text_disabled: "#4F5662"
+  accent_primary: "#596AA5"
+  accent_primary_pressed: "#6879B6"
+  accent_soft: "#252D4B"
+  accent_lavender: "#75658F"
+  success: "#65D58A"
+  warning: "#EBAA43"
+  error: "#ED6170"
+
+spacing_dp:
+  space_1: 4
+  space_2: 8
+  space_3: 12
+  space_4: 16
+  space_6: 24
+
+radii_dp:
+  small: 8
+  control: 12
+  panel: 18
+  sheet: 24
+
+interaction:
+  minimum_touch_target_dp: 44
+  sprite_bank_picker:
+    reusable: true
+    parts: [bank_selector, horizontal_sprite_strip, bank_expand, full_bank_grid]
+    consumers: [sprite_editor, map_editor]
+  horizontal_choice_strip:
+    layout: label_above_items
+    item_flow: horizontal_scroll
+    idle_state: single_gray_outline
+    selected_state: single_white_outline
+    end_scroll_hint_dp: 24
+    applies_to: [sprite_bank, expanded_sprite_bank, palettes, sprite_tools, sprite_actions, map_bank, sfx_slots, sfx_presets, sfx_waveforms, sfx_effects, music_patterns]
+    excludes: [top_level_navigation, file_tabs, code_quick_commands]
+
+typography:
+  ui_family: sans-serif
+  code_family: monospace
+
+source_mapping:
+  ide: app/src/main/java/com/pixtridge/studio/IdeTheme.java
+  player: app/src/main/java/com/pixtridge/studio/PlayerTheme.java

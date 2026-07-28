@@ -1,0 +1,131 @@
+diff --git a/source/filehelpers.cpp b/source/filehelpers.cpp
+--- a/source/filehelpers.cpp
++++ b/source/filehelpers.cpp
+@@ -55,21 +55,31 @@ std::string get_first_four_chars(std::string filename){
+   return "";
+ }
+ 
+-//https://stackoverflow.com/questions/5420317/reading-and-writing-binary-file
+ std::vector<unsigned char> get_file_buffer(std::string filename){
+-  std::ifstream in(filename, std::ios::binary);
+-
+-  std::vector<unsigned char> buffer(std::istreambuf_iterator<char>(in), {});
+-
+-  return buffer;
++    // Pixtridge independent implementation: size the regular file first, then
++    // perform one bounded read. Failed, empty, and partial reads return an
++    // empty buffer instead of exposing partially initialized data.
++    std::ifstream input(filename, std::ios::binary | std::ios::ate);
++    if (!input) return {};
++
++    const std::streamsize byteCount = input.tellg();
++    if (byteCount <= 0) return {};
++
++    std::vector<unsigned char> bytes(static_cast<size_t>(byteCount));
++    input.seekg(0, std::ios::beg);
++    if (!input.read(reinterpret_cast<char*>(bytes.data()), byteCount)) return {};
++    return bytes;
+ }
+ 
+-//https://stackoverflow.com/a/8518855
+ std::string getDirectory(const std::string& fname){
+-    size_t pos = fname.find_last_of("\\/");
+-    return (std::string::npos == pos)
+-        ? ""
+-        : fname.substr(0, pos);
++    // Pixtridge independent implementation. Track the last platform-neutral
++    // separator explicitly so the behavior is identical on Android and on the
++    // desktop test runner.
++    size_t boundary = std::string::npos;
++    for (size_t index = 0; index < fname.size(); ++index) {
++        if (fname[index] == '/' || fname[index] == '\\') boundary = index;
++    }
++    return boundary == std::string::npos ? "" : fname.substr(0, boundary);
+ }
+ 
+ bool isAbsolutePath (std::string const &path) {
+diff --git a/source/filehelpers.h b/source/filehelpers.h
+--- a/source/filehelpers.h
++++ b/source/filehelpers.h
+@@ -4,6 +4,8 @@ std::string get_file_contents(std::string filename);
+ 
+ std::vector<char> get_file_as_buffer(std::string filename);
+ 
++std::vector<unsigned char> get_file_buffer(std::string filename);
++
+ std::string get_first_four_chars(std::string filename);
+ 
+ std::string getDirectory(const std::string& fname);
+diff --git a/source/vm.cpp b/source/vm.cpp
+--- a/source/vm.cpp
++++ b/source/vm.cpp
+@@ -565,20 +565,32 @@ bool Vm::IsPaused(){
+ }
+ 
+ 
+-//https://stackoverflow.com/a/30606613
+ std::vector<uint8_t> HexToBytes(std::string hex) {
+-  std::vector<uint8_t> bytes;
+-
+-  hex.erase(std::remove(hex.begin(), hex.end(), '\n'), hex.end());
+-  hex.erase(std::remove(hex.begin(), hex.end(), '\r'), hex.end());
+-
+-  for (unsigned int i = 0; i < hex.length(); i += 2) {
+-    std::string byteString = hex.substr(i, 2);
+-    uint8_t byte = (uint8_t) strtol(byteString.c_str(), NULL, 16);
+-    bytes.push_back(byte);
+-  }
+-
+-  return bytes;
++    // Pixtridge independent implementation. Cart data is ASCII hexadecimal
++    // with optional line breaks; reject malformed input rather than asking a
++    // permissive number parser to guess.
++    auto nibble = [](char value) -> int {
++        if (value >= '0' && value <= '9') return value - '0';
++        if (value >= 'a' && value <= 'f') return value - 'a' + 10;
++        if (value >= 'A' && value <= 'F') return value - 'A' + 10;
++        return -1;
++    };
++
++    std::vector<uint8_t> bytes;
++    bytes.reserve(hex.size() / 2);
++    int high = -1;
++    for (char value : hex) {
++        if (value == '\n' || value == '\r') continue;
++        const int current = nibble(value);
++        if (current < 0) return {};
++        if (high < 0) {
++            high = current;
++        } else {
++            bytes.push_back(static_cast<uint8_t>((high << 4) | current));
++            high = -1;
++        }
++    }
++    return high < 0 ? bytes : std::vector<uint8_t>{};
+ }
+ 
+ std::string Vm::getSerializedCartData() {
+diff --git a/test/filehelperstests.cpp b/test/filehelperstests.cpp
+--- a/test/filehelperstests.cpp
++++ b/test/filehelperstests.cpp
+@@ -1,6 +1,20 @@
+ #include "doctest.h"
+ #include "../source/filehelpers.h"
+ 
++TEST_CASE("get_file_buffer") {
++    SUBCASE("missing file returns an empty buffer") {
++        CHECK(get_file_buffer("carts/does-not-exist.p8").empty());
++    }
++    SUBCASE("existing file is read completely") {
++        const auto bytes = get_file_buffer("carts/cartparsetest.p8");
++        REQUIRE(bytes.size() >= 4);
++        CHECK(bytes[0] == 'p');
++        CHECK(bytes[1] == 'i');
++        CHECK(bytes[2] == 'c');
++        CHECK(bytes[3] == 'o');
++    }
++}
++
+ TEST_CASE("isAbsolutePath") {
+     SUBCASE("empty string") {
+         CHECK_EQ(isAbsolutePath(""), false);

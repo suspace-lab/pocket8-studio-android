@@ -1,4 +1,4 @@
-package com.pocket8.studio;
+package com.pixtridge.studio;
 
 public final class P8ResourceSourceTest {
     public static void main(String[] args) {
@@ -23,8 +23,9 @@ public final class P8ResourceSourceTest {
         memory[sfx + 66] = 0x02;
         memory[sfx + 67] = 0x08;
 
-        String source = P8ResourceSource.fromMemory(memory, "fixture\ncart.p8.png");
-        require(source.contains("resource-only import from fixture cart.p8.png"), "name sanitization");
+        String source = P8ResourceSource.fromMemory(memory, "print(\"recovered lua\")");
+        require(sectionLine(source, "__lua__", 0).equals("print(\"recovered lua\")"),
+                "recovered Lua");
         require(sectionLine(source, "__gfx__", 0).startsWith("12"), "sprite nibble order");
         require(sectionLine(source, "__map__", 0).startsWith("ab"), "map bytes");
         require(sectionLine(source, "__gff__", 0).startsWith("cd"), "sprite flags");

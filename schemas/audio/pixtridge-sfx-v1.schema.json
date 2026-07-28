@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:pixtridge:audio:sfx:1",
+  "title": "Pixtridge SFX Document v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["$schema", "format", "version", "profile", "banks"],
+  "properties": {
+    "$schema": {"const": "urn:pixtridge:audio:sfx:1"},
+    "format": {"const": "pixtridge.sfx"},
+    "version": {"const": 1},
+    "profile": {"$ref": "#/$defs/profile"},
+    "banks": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/bank"},
+      "maxItems": 8
+    },
+    "extensions": {"$ref": "#/$defs/extensions"}
+  },
+  "$defs": {
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version"],
+      "properties": {
+        "id": {"enum": ["pico8-compatible", "tic80"]},
+        "version": {"type": "string", "minLength": 1}
+      }
+    },
+    "extensions": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[a-z][a-z0-9.-]*$"},
+      "additionalProperties": true
+    },
+    "loop": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["start", "length"],
+      "properties": {
+        "start": {"type": "integer", "minimum": 0},
+        "length": {"type": "integer", "minimum": 1}
+      }
+    },
+    "lane": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["unit", "values"],
+      "properties": {
+        "unit": {
+          "enum": [
+            "absolute-semitone",
+            "waveform-index",
+            "amplitude",
+            "effect-index",
+            "semitone-offset",
+            "frequency-delta"
+          ]
+        },
+        "values": {
+          "type": "array",
+          "items": {"type": "integer"},
+          "maxItems": 32
+        },
+        "loop": {"$ref": "#/$defs/loop"},
+        "extensions": {"$ref": "#/$defs/extensions"}
+      }
+    },
+    "sound": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "tickCount", "stepRate", "lanes"],
+      "properties": {
+        "id": {"type": "integer", "minimum": 0, "maximum": 63},
+        "name": {"type": "string"},
+        "tickCount": {"enum": [30, 32]},
+        "stepRate": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["numerator", "denominator", "unit"],
+          "properties": {
+            "numerator": {"type": "integer", "minimum": 1},
+            "denominator": {"type": "integer", "minimum": 1},
+            "unit": {"const": "steps-per-second"}
+          }
+        },
+        "baseNote": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 95
+        },
+        "stereo": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["left", "right"],
+          "properties": {
+            "left": {"type": "boolean"},
+            "right": {"type": "boolean"}
+          }
+        },
+        "reverseChord": {"type": "boolean"},
+        "pitchScale": {"enum": [1, 16]},
+        "playbackLoop": {"$ref": "#/$defs/loop"},
+        "lanes": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "note": {"$ref": "#/$defs/lane"},
+            "waveform": {"$ref": "#/$defs/lane"},
+            "volume": {"$ref": "#/$defs/lane"},
+            "effect": {"$ref": "#/$defs/lane"},
+            "chord": {"$ref": "#/$defs/lane"},
+            "finePitch": {"$ref": "#/$defs/lane"}
+          }
+        },
+        "extensions": {"$ref": "#/$defs/extensions"}
+      }
+    },
+    "waveform": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "samples"],
+      "properties": {
+        "id": {"type": "integer", "minimum": 0, "maximum": 15},
+        "samples": {
+          "type": "array",
+          "minItems": 32,
+          "maxItems": 32,
+          "items": {"type": "integer", "minimum": 0, "maximum": 15}
+        },
+        "extensions": {"$ref": "#/$defs/extensions"}
+      }
+    },
+    "bank": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "waveforms", "sounds"],
+      "properties": {
+        "id": {"type": "integer", "minimum": 0, "maximum": 7},
+        "waveforms": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/waveform"},
+          "maxItems": 16
+        },
+        "sounds": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/sound"},
+          "maxItems": 64
+        },
+        "extensions": {"$ref": "#/$defs/extensions"}
+      }
+    }
+  }
+}

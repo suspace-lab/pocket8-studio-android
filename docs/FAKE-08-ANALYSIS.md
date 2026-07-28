@@ -31,7 +31,7 @@ What was not adopted or claimed:
 
 ## Android integration decision
 
-The Android application embeds the libretro core rather than the SDL host. The core already has an upstream Android `ndk-build` target, accepts in-memory `.p8` and `.p8.png` data, and exposes deterministic video, stereo audio, joypad input, reset, and serialization callbacks. The application owns those callbacks through `libpocket8.so`; no RetroArch UI or runtime dependency ships in the APK.
+The Android application embeds the libretro core rather than the SDL host. The core already has an upstream Android `ndk-build` target, accepts in-memory `.p8` and `.p8.png` data, and exposes deterministic video, stereo audio, joypad input, reset, and serialization callbacks. The application owns those callbacks through `libpixtridge.so`; no RetroArch UI or runtime dependency ships in the APK.
 
 Pinned inputs:
 
@@ -54,6 +54,21 @@ Evidence:
 - The APK build supports 16 KB pages and the Android 17 compatibility warning no longer appears.
 
 The upstream `LICENSE.MD` still documents the removed implementation because it describes the unpatched upstream project. Android product notices distinguish the pinned upstream work from this local replacement; the removed CC BY-SA code is not a binary input.
+
+## Commercial helper replacements
+
+The pinned upstream also contained three small helper implementations marked with Stack Overflow URLs: hexadecimal decoding in `source/vm.cpp`, binary-file reading in `source/filehelpers.cpp`, and directory extraction in the same file. [`../patches/fake08-commercial-helpers.patch`](../patches/fake08-commercial-helpers.patch) removes those implementations and URLs and substitutes independently written bounded parsing/file helpers. The native suite covers missing and complete binary-file reads, and the build rejects any remaining `stackoverflow.com` marker in compiled FAKE-08 source, libretro source, or bundled C/C++ libraries.
+
+## Android Cart sandbox boundary
+
+[`../patches/fake08-cart-sandbox.patch`](../patches/fake08-cart-sandbox.patch) treats imported Cart Lua as untrusted interpreted code. The Android/HTML core:
+
+- removes `load`, file/package libraries, directory APIs, and Fake-08 BIOS internals from the Cart environment;
+- denies Cart-initiated external cartridge loading and the filename form of `reload`;
+- rejects external `#include` when a Cart was supplied as in-memory bytes;
+- restricts `cartdata()` keys to ASCII letters, digits, `_`, and `-`, preventing path traversal while preserving project-local saves.
+
+Native negative tests run a Cart that verifies the blocked globals are absent, reject unsafe keys and host paths, and prove in-memory `#include` cannot read a host file. The Java host already supplies separate per-project save directories and never exposes Android APIs or a network callback to the core.
 
 ## License disposition
 

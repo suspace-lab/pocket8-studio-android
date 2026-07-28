@@ -79,6 +79,22 @@ export function lineColumn(source, position) {
   return {line, column: safe - lastBreak};
 }
 
+export function isPico8ShortIfLine(sourceLine) {
+  const clean = sanitizeLua(String(sourceLine || '')).text;
+  const opening = /^\s*if\s*\(/i.exec(clean);
+  if (!opening) return false;
+  let depth = 0;
+  for (let index = clean.indexOf('(', opening.index); index < clean.length; index++) {
+    const char = clean[index];
+    if (char === '(') depth++;
+    else if (char === ')' && --depth === 0) {
+      const statement = clean.slice(index + 1).trim();
+      return !!statement && !/^then\b/i.test(statement);
+    }
+  }
+  return false;
+}
+
 export function indexDocumentSymbols(source) {
   const text = String(source || '');
   const clean = sanitizeLua(text).text;
@@ -118,8 +134,23 @@ export function indexDocumentSymbols(source) {
     for (const name of match[1].split(',').map(item => item.trim())) addVariable(name, match.index, 'local');
   }
 
-  const assignmentPattern = /(?:^|\n)\s*([A-Za-z_]\w*)\s*=(?!=)/g;
-  while ((match = assignmentPattern.exec(clean))) addVariable(match[1], match.index, 'global');
+  // Numeric and generic for variables are declarations in Lua. Keep this
+  // before the assignment pass so `for i=1,10` is indexed as a loop variable,
+  // rather than as a global assignment.
+  const loopPattern = /\bfor\s+([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s*(?==|\bin\b)/g;
+  while ((match = loopPattern.exec(clean))) {
+    for (const name of match[1].split(',').map(item => item.trim())) addVariable(name, match.index, 'loop');
+  }
+
+  // A bare assignment creates or updates globals in Lua. Index every simple
+  // name on the left-hand side, including multi-assignment and assignments in
+  // one-line PICO-8 statements, while leaving member/index assignments alone.
+  const assignmentPattern = /\b([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s*=(?!=)/g;
+  while ((match = assignmentPattern.exec(clean))) {
+    const before = clean.slice(Math.max(0, match.index - 16), match.index);
+    if (/[.:\[]\s*$/.test(before)) continue;
+    for (const name of match[1].split(',').map(item => item.trim())) addVariable(name, match.index, 'global');
+  }
 
   function addVariable(name, position, kind) {
     if (!/^[A-Za-z_]\w*$/.test(name) || LUA_KEYWORDS.has(name) || seenVariables.has(name)) return;
@@ -184,6 +215,12 @@ export function analyzeDiagnostics(source, knownNames = []) {
   while ((block = blockTokens.exec(clean))) {
     const keyword = block[1];
     if (keyword === 'function' || keyword === 'if' || keyword === 'for' || keyword === 'while' || keyword === 'repeat') {
+      if (keyword === 'if') {
+        const lineStart = clean.lastIndexOf('\n', block.index - 1) + 1;
+        const nextBreak = clean.indexOf('\n', block.index);
+        const lineEnd = nextBreak < 0 ? clean.length : nextBreak;
+        if (isPico8ShortIfLine(clean.slice(lineStart, lineEnd))) continue;
+      }
       blockStack.push({keyword, position: block.index});
     } else if (keyword === 'until') {
       const index = findLast(blockStack, item => item.keyword === 'repeat');
@@ -257,7 +294,7 @@ export function parseBridgeCommand(value) {
   const command = typeof value === 'string' ? JSON.parse(value) : value;
   if (!command || typeof command !== 'object' || Array.isArray(command)) throw new TypeError('Editor command must be an object');
   if (typeof command.type !== 'string' || !command.type) throw new TypeError('Editor command requires a type');
-  const supported = new Set(['setDocument', 'getDocument', 'insertText', 'wrapSelection', 'undo', 'redo', 'indent', 'find', 'goto', 'focusEditor', 'scrollToLine', 'setDiagnostics', 'requestEditorState', 'restoreEditorState', 'setMode', 'openProject', 'renameProject', 'run', 'flushSave', 'setViewportInset', 'showRuntimeError']);
+  const supported = new Set(['setDocument', 'getDocument', 'insertText', 'wrapSelection', 'undo', 'redo', 'indent', 'format', 'find', 'goto', 'focusEditor', 'scrollToLine', 'setDiagnostics', 'requestEditorState', 'restoreEditorState', 'setMode', 'openProject', 'renameProject', 'run', 'flushSave', 'setViewportInset', 'showRuntimeError']);
   if (!supported.has(command.type)) throw new TypeError(`Unsupported editor command: ${command.type}`);
   return command;
 }

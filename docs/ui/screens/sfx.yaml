@@ -1,0 +1,17 @@
+schema: 1
+screen: sfx
+title: SFX editor
+capture:
+  target: sfx
+  ready_marker: Sound effect editor, selected
+  settle_ms: 700
+structure: [top_app_bar, mode_tabs, editor_switch, transport, sfx_controls, pitch_graph, volume_graph]
+layout:
+  horizontal_choice_groups:
+    waveform: { label_position: above, items_position: below }
+    effect: { label_position: above, items_position: below }
+acceptance:
+  - { id: sfx.marker, type: accessibility_exists, value: Sound effect editor, selected }
+  - { id: sfx.mode_touch_targets, type: minimum_touch_target, minimum_dp: 44 }
+  - { id: sfx.editor_visible, type: screenshot_present }
+  - { id: sfx.horizontal_choice_layout, type: visual_review }

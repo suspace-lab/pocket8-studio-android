@@ -1,0 +1,18 @@
+schema: 1
+screen: projects
+title: Projects
+capture:
+  target: projects
+  ready_marker: Search projects
+  settle_ms: 500
+structure:
+  - page_title
+  - primary_actions: [new_project, import]
+  - project_search
+  - recent_projects
+  - project_card
+acceptance:
+  - { id: projects.marker, type: accessibility_exists, value: Search projects }
+  - { id: projects.actions.equal_size, type: equal_size, elements: [New Project, Import] }
+  - { id: projects.touch_targets, type: minimum_touch_target, minimum_dp: 44 }
+  - { id: projects.project_play, type: accessibility_exists, value: Play project leaptower }

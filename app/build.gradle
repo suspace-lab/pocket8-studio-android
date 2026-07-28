@@ -6,6 +6,7 @@ dependencies {
     implementation "com.android.billingclient:billing:9.1.0"
     implementation "androidx.customview:customview:1.0.0"
     testImplementation "junit:junit:4.13.2"
+    testImplementation "org.json:json:20240303"
     androidTestImplementation "androidx.test:runner:1.7.0"
     androidTestImplementation "androidx.test.ext:junit:1.3.0"
     androidTestImplementation "androidx.test.espresso:espresso-core:3.7.0"
@@ -18,12 +19,12 @@ configurations.configureEach {
 }
 
 android {
-    namespace "com.pocket8.studio"
+    namespace "com.pixtridge.studio"
     compileSdk 36
     ndkVersion "27.2.12479018"
 
     defaultConfig {
-        applicationId "com.pocket8.studio"
+        applicationId "com.pixtridge.studio"
         minSdk 26
         targetSdk 36
         versionCode 1
@@ -67,16 +68,102 @@ android {
 
 def fake08Directory = file("../third_party/fake08")
 def fake08Graphics = file("../third_party/fake08/source/graphics.cpp")
+def fake08Input = file("../third_party/fake08/source/Input.cpp")
+def fake08InputHeader = file("../third_party/fake08/source/Input.h")
+def fake08InputTests = file("../third_party/fake08/test/inputtests.cpp")
+def fake08Cart = file("../third_party/fake08/source/cart.cpp")
+def fake08FileHelpers = file("../third_party/fake08/source/filehelpers.cpp")
+def fake08FileHelpersHeader = file("../third_party/fake08/source/filehelpers.h")
 def fake08Libretro = file("../third_party/fake08/platform/libretro/libretro.cpp")
 def fake08Vm = file("../third_party/fake08/source/vm.cpp")
 def fake08VmHeader = file("../third_party/fake08/source/vm.h")
 def fake08LuaFunctions = file("../third_party/fake08/source/p8GlobalLuaFunctions.h")
 def fake08CommercialPatch = file("../patches/fake08-commercial-oval.patch")
+def fake08CommercialHelpersPatch = file("../patches/fake08-commercial-helpers.patch")
+def fake08CartSandboxPatch = file("../patches/fake08-cart-sandbox.patch")
 def fake08RuntimeErrorPatch = file("../patches/fake08-runtime-error-preservation.patch")
 def fake08HtmlCartdataPatch = file("../patches/fake08-html-cartdata-flush.patch")
 def fake08SaveStatePatch = file("../patches/fake08-save-state-safety.patch")
+def fake08NoButtonRepeatPatch = file("../patches/fake08-no-button-repeat.patch")
 def htmlExportRuntime = file("src/main/assets/html-export/fake08-runtime.js")
-def htmlExportRuntimeSha256 = "041ae1cabe76a827099dfd403e862d0796b0b1c4a3b46f56bdd68099860a518d"
+def tic80Directory = file("../third_party/tic80")
+def tic80LuaApi = file("../third_party/tic80/src/api/lua.c")
+def tic80LuaTimeLimitPatch = file("../patches/tic80-lua-time-limit.patch")
+def htmlExportRuntimeSha256 = "d866d9c01286618a4c0ec9431e5dbe168c24f299944ca5e18a24cbe445ecba43"
+def generatedLegalAssets = file("$buildDir/generated/legal-assets")
+
+android.sourceSets.main.assets.srcDir(generatedLegalAssets)
+
+tasks.register("prepareLegalAssets", Sync) {
+    group = "build setup"
+    description = "Packages the public privacy policy and terms into the app from their canonical docs."
+    into(generatedLegalAssets)
+    from("../docs/PRIVACY-POLICY.md") {
+        into("legal")
+        rename { "PRIVACY_POLICY.md" }
+    }
+    from("../docs/TERMS-OF-USE.md") {
+        into("legal")
+        rename { "TERMS_OF_USE.md" }
+    }
+    from("../third_party/tic80/LICENSE") {
+        into("licenses")
+        rename { "TIC-80-MIT.txt" }
+    }
+    from("../third_party/tic80/vendor/blip-buf/license.txt") {
+        into("licenses")
+        rename { "BLIP-BUF-LGPL-2.1.txt" }
+    }
+}
+
+tasks.register("prepareTic80LuaTimeLimit") {
+    group = "build setup"
+    description = "Applies the bounded Lua instruction hook to the pinned TIC-80 source."
+    inputs.file(tic80LuaTimeLimitPatch)
+    outputs.file(tic80LuaApi)
+    outputs.upToDateWhen {
+        tic80LuaApi.isFile()
+                && tic80LuaApi.getText("UTF-8").contains("execution timeout (250 ms)")
+    }
+    doLast {
+        if (!tic80LuaApi.isFile()) {
+            throw new GradleException("TIC-80 submodule is missing. See docs/TIC80-COMPATIBILITY.md")
+        }
+        if (!tic80LuaApi.getText("UTF-8").contains("execution timeout (250 ms)")) {
+            exec {
+                workingDir(tic80Directory)
+                commandLine("git", "apply", tic80LuaTimeLimitPatch.absolutePath)
+            }
+        }
+        if (!tic80LuaApi.getText("UTF-8").contains("execution timeout (250 ms)")) {
+            throw new GradleException("TIC-80 Lua execution limit patch was not applied")
+        }
+    }
+}
+
+tasks.register("verifyLegalDocuments") {
+    group = "verification"
+    description = "Checks release legal documents for placeholders and required disclosures."
+    def privacy = file("../docs/PRIVACY-POLICY.md")
+    def terms = file("../docs/TERMS-OF-USE.md")
+    def dataSafety = file("../docs/PLAY-DATA-SAFETY.md")
+    inputs.files(privacy, terms, dataSafety)
+    doLast {
+        [privacy, terms, dataSafety].each { document ->
+            if (!document.isFile()) throw new GradleException("Missing legal document: ${document}")
+            def lower = document.getText("UTF-8").toLowerCase()
+            if (lower.contains("todo") || lower.contains("replace this") || lower.contains("example.com")) {
+                throw new GradleException("Release placeholder remains in legal document: ${document}")
+            }
+        }
+        def privacyText = privacy.getText("UTF-8")
+        if (!privacyText.contains("raw.githubusercontent.com") ||
+                !privacyText.contains("Google Play Billing") ||
+                !privacyText.contains("github.com/suspace-lab/pocket8-studio-android/issues")) {
+            throw new GradleException("Privacy policy is missing GitHub, Billing, or support disclosures")
+        }
+    }
+}
 
 tasks.register("prepareFake08CommercialPatch") {
     group = "build setup"
@@ -99,6 +186,101 @@ tasks.register("prepareFake08CommercialPatch") {
         }
         if (!fake08Graphics.getText("UTF-8").contains("Independent scan-conversion implementation")) {
             throw new GradleException("Commercial FAKE-08 oval replacement was not applied")
+        }
+    }
+}
+
+tasks.register("prepareFake08CommercialHelpersPatch") {
+    group = "build setup"
+    description = "Applies independently implemented helpers in place of Stack Overflow snippets."
+    inputs.file(fake08CommercialHelpersPatch)
+    outputs.files(fake08FileHelpers, fake08FileHelpersHeader, fake08Vm)
+    outputs.upToDateWhen {
+        fake08FileHelpers.isFile() && fake08FileHelpersHeader.isFile() && fake08Vm.isFile() &&
+                fake08FileHelpers.getText("UTF-8").contains("Pixtridge independent implementation") &&
+                fake08FileHelpersHeader.getText("UTF-8").contains("get_file_buffer") &&
+                fake08Vm.getText("UTF-8").contains("Cart data is ASCII hexadecimal")
+    }
+    doLast {
+        if (!fake08FileHelpers.isFile()) {
+            throw new GradleException("FAKE-08 submodule is missing. Run: git submodule update --init --recursive")
+        }
+        if (!fake08FileHelpers.getText("UTF-8").contains("Pixtridge independent implementation") ||
+                !fake08Vm.getText("UTF-8").contains("Cart data is ASCII hexadecimal")) {
+            exec {
+                workingDir(fake08Directory)
+                commandLine("git", "apply", fake08CommercialHelpersPatch.absolutePath)
+            }
+        }
+        if (!fake08FileHelpers.getText("UTF-8").contains("Pixtridge independent implementation") ||
+                !fake08Vm.getText("UTF-8").contains("Cart data is ASCII hexadecimal")) {
+            throw new GradleException("Commercial FAKE-08 helper replacements were not applied")
+        }
+    }
+}
+
+tasks.register("prepareFake08CartSandboxPatch") {
+    group = "build setup"
+    description = "Restricts untrusted carts to bounded in-memory execution and project-local safe cartdata keys."
+    inputs.file(fake08CartSandboxPatch)
+    outputs.files(fake08Cart, fake08Vm, fake08LuaFunctions)
+    outputs.upToDateWhen {
+        fake08Cart.isFile() && fake08Vm.isFile() && fake08LuaFunctions.isFile() &&
+                fake08Cart.getText("UTF-8").contains("External #include is disabled for in-memory carts") &&
+                fake08Vm.getText("UTF-8").contains("external cartridge loading is disabled by the host") &&
+                fake08Vm.getText("UTF-8").contains("cart data id contains unsupported characters") &&
+                fake08Vm.getText("UTF-8").contains("addr >= MemoryUpperBound") &&
+                fake08LuaFunctions.getText("UTF-8").contains("Pixtridge cart sandbox allowlist")
+    }
+    doLast {
+        if (!fake08Vm.isFile()) {
+            throw new GradleException("FAKE-08 submodule is missing. Run: git submodule update --init --recursive")
+        }
+        if (!fake08Cart.getText("UTF-8").contains("External #include is disabled for in-memory carts") ||
+                !fake08Vm.getText("UTF-8").contains("external cartridge loading is disabled by the host") ||
+                !fake08Vm.getText("UTF-8").contains("addr >= MemoryUpperBound") ||
+                !fake08LuaFunctions.getText("UTF-8").contains("Pixtridge cart sandbox allowlist")) {
+            exec {
+                workingDir(fake08Directory)
+                commandLine("git", "apply", fake08CartSandboxPatch.absolutePath)
+            }
+        }
+        if (!fake08Cart.getText("UTF-8").contains("External #include is disabled for in-memory carts") ||
+                !fake08Vm.getText("UTF-8").contains("external cartridge loading is disabled by the host") ||
+                !fake08Vm.getText("UTF-8").contains("cart data id contains unsupported characters") ||
+                !fake08Vm.getText("UTF-8").contains("addr >= MemoryUpperBound") ||
+                !fake08LuaFunctions.getText("UTF-8").contains("Pixtridge cart sandbox allowlist")) {
+            throw new GradleException("FAKE-08 cart sandbox patch was not applied")
+        }
+    }
+}
+
+tasks.register("prepareFake08NoButtonRepeatPatch") {
+    group = "build setup"
+    description = "Makes btnp report only physical press edges without long-press auto-repeat."
+    inputs.file(fake08NoButtonRepeatPatch)
+    outputs.files(fake08Input, fake08InputHeader, fake08InputTests)
+    outputs.upToDateWhen {
+        fake08Input.isFile() && fake08InputHeader.isFile() && fake08InputTests.isFile() &&
+                fake08Input.getText("UTF-8").contains("never synthesizes another btnp() event") &&
+                !fake08InputHeader.getText("UTF-8").contains("_framesHeld")
+    }
+    doLast {
+        if (!fake08Input.isFile()) {
+            throw new GradleException("FAKE-08 submodule is missing. Run: git submodule update --init --recursive")
+        }
+        if (!fake08Input.getText("UTF-8").contains("never synthesizes another btnp() event") ||
+                fake08InputHeader.getText("UTF-8").contains("_framesHeld") ||
+                !fake08InputTests.isFile()) {
+            exec {
+                workingDir(fake08Directory)
+                commandLine("git", "apply", fake08NoButtonRepeatPatch.absolutePath)
+            }
+        }
+        if (!fake08Input.getText("UTF-8").contains("never synthesizes another btnp() event") ||
+                fake08InputHeader.getText("UTF-8").contains("_framesHeld") ||
+                !fake08InputTests.isFile()) {
+            throw new GradleException("FAKE-08 no-button-repeat patch was not applied")
         }
     }
 }
@@ -212,6 +394,29 @@ tasks.register("verifyNoOfficialRuntime") {
     }
 }
 
+tasks.register("verifyFake08LicenseBoundary") {
+    group = "verification"
+    description = "Rejects known Stack Overflow-derived source markers from compiled FAKE-08 inputs."
+    doLast {
+        def roots = [file("../third_party/fake08/source"),
+                     file("../third_party/fake08/platform/libretro"),
+                     file("../third_party/fake08/libs")]
+        def sourceExtensions = ["c", "cc", "cpp", "h", "hpp"]
+        def hits = []
+        roots.each { root ->
+            fileTree(root).visit { item ->
+                if (!item.directory && sourceExtensions.contains(item.file.name.tokenize(".").last().toLowerCase()) &&
+                        item.file.getText("UTF-8").toLowerCase().contains("stackoverflow.com")) {
+                    hits << item.file
+                }
+            }
+        }
+        if (!hits.isEmpty()) {
+            throw new GradleException("Stack Overflow-derived source remains in compiled FAKE-08 inputs: ${hits}")
+        }
+    }
+}
+
 tasks.register("verifyHtmlExportRuntime") {
     group = "verification"
     description = "Verifies that the offline FAKE-08 WebAssembly export runtime is bundled."
@@ -235,5 +440,18 @@ tasks.register("verifyHtmlExportRuntime") {
 }
 
 tasks.named("preBuild").configure {
-    dependsOn("prepareFake08CommercialPatch", "prepareFake08RuntimeErrorPatch", "prepareFake08HtmlCartdataPatch", "prepareFake08SaveStatePatch", "verifyNoOfficialRuntime", "verifyHtmlExportRuntime")
+    dependsOn("prepareFake08CommercialPatch", "prepareFake08RuntimeErrorPatch",
+            "prepareFake08HtmlCartdataPatch", "prepareFake08SaveStatePatch",
+            "prepareFake08CommercialHelpersPatch", "prepareFake08CartSandboxPatch",
+            "prepareFake08NoButtonRepeatPatch", "prepareTic80LuaTimeLimit",
+            "prepareLegalAssets", "verifyLegalDocuments", "verifyNoOfficialRuntime",
+            "verifyFake08LicenseBoundary", "verifyHtmlExportRuntime")
 }
+
+tasks.named("prepareFake08RuntimeErrorPatch").configure { mustRunAfter("prepareFake08CommercialPatch") }
+tasks.named("prepareFake08HtmlCartdataPatch").configure { mustRunAfter("prepareFake08RuntimeErrorPatch") }
+tasks.named("prepareFake08SaveStatePatch").configure { mustRunAfter("prepareFake08HtmlCartdataPatch") }
+tasks.named("prepareFake08CommercialHelpersPatch").configure { mustRunAfter("prepareFake08SaveStatePatch") }
+tasks.named("prepareFake08CartSandboxPatch").configure { mustRunAfter("prepareFake08CommercialHelpersPatch") }
+tasks.named("prepareFake08NoButtonRepeatPatch").configure { mustRunAfter("prepareFake08CartSandboxPatch") }
+tasks.named("verifyFake08LicenseBoundary").configure { mustRunAfter("prepareFake08CartSandboxPatch") }

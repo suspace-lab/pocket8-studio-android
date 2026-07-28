@@ -1,7 +1,7 @@
-# Pocket-8 Studio：IDE UI 与编辑体验升级报告
+# Pixtridge：IDE UI 与编辑体验升级报告
 
 - 完成日期：2026-07-17
-- 应用 ID：`com.pocket8.studio`
+- 应用 ID：`com.pixtridge.studio`
 - 测试设备：Pixel 10 AVD，Android 17，1080 × 2424，420 dpi
 - 结论：**本次 UI、CodeMirror 和原生通信升级已完成，Debug 构建、Lint、逻辑测试和模拟器核心流程均通过；原有 FAKE-08 运行能力保留。**
 
@@ -116,7 +116,7 @@ QuickTools 支持：
 
 ## 3. Android 与 CodeMirror 通信
 
-Android 不再到处拼接零散 JavaScript 字符串。`EditorWebView` 统一发送结构化请求，Web 端通过 `window.pocket8Ide.receive(request)` 分发并校验命令。
+Android 不再到处拼接零散 JavaScript 字符串。`EditorWebView` 统一发送结构化请求，Web 端通过 `window.pixtridgeIde.receive(request)` 分发并校验命令。
 
 Android → CodeMirror/资源编辑器：
 
@@ -162,19 +162,19 @@ CodeMirror/Web → Android：
 
 ### Android
 
-- `app/src/main/java/com/pocket8/studio/MainActivity.java`
-- `app/src/main/java/com/pocket8/studio/IdeTheme.java`
-- `app/src/main/java/com/pocket8/studio/ModeTabBar.java`
-- `app/src/main/java/com/pocket8/studio/EditorChromeLayout.java`
-- `app/src/main/java/com/pocket8/studio/EditorWebView.java`
-- `app/src/main/java/com/pocket8/studio/EditorMessage.java`
-- `app/src/main/java/com/pocket8/studio/EditorProblem.java`
-- `app/src/main/java/com/pocket8/studio/EditorSessionState.java`
-- `app/src/main/java/com/pocket8/studio/EditorStatusBar.java`
-- `app/src/main/java/com/pocket8/studio/QuickToolsBar.java`
-- `app/src/main/java/com/pocket8/studio/QuickToolEdit.java`
-- `app/src/main/java/com/pocket8/studio/ProblemsPanel.java`
-- `app/src/main/java/com/pocket8/studio/RuntimeView.java`
+- `app/src/main/java/com/pixtridge/studio/MainActivity.java`
+- `app/src/main/java/com/pixtridge/studio/IdeTheme.java`
+- `app/src/main/java/com/pixtridge/studio/ModeTabBar.java`
+- `app/src/main/java/com/pixtridge/studio/EditorChromeLayout.java`
+- `app/src/main/java/com/pixtridge/studio/EditorWebView.java`
+- `app/src/main/java/com/pixtridge/studio/EditorMessage.java`
+- `app/src/main/java/com/pixtridge/studio/EditorProblem.java`
+- `app/src/main/java/com/pixtridge/studio/EditorSessionState.java`
+- `app/src/main/java/com/pixtridge/studio/EditorStatusBar.java`
+- `app/src/main/java/com/pixtridge/studio/QuickToolsBar.java`
+- `app/src/main/java/com/pixtridge/studio/QuickToolEdit.java`
+- `app/src/main/java/com/pixtridge/studio/ProblemsPanel.java`
+- `app/src/main/java/com/pixtridge/studio/RuntimeView.java`
 - `app/src/main/AndroidManifest.xml`
 - `app/src/main/res/values/styles.xml`
 - `app/src/main/res/values/strings.xml`
@@ -196,11 +196,11 @@ CodeMirror/Web → Android：
 ### 测试
 
 - `tests/editor-logic.test.mjs`
-- `app/src/test/java/com/pocket8/studio/QuickToolEditTest.java`
-- `app/src/test/java/com/pocket8/studio/EditorSessionStateTest.java`
-- `app/src/test/java/com/pocket8/studio/EditorProblemTest.java`
-- `app/src/test/java/com/pocket8/studio/EditorChromeLayoutTest.java`
-- `app/src/androidTest/java/com/pocket8/studio/MainActivitySmokeTest.java`
+- `app/src/test/java/com/pixtridge/studio/QuickToolEditTest.java`
+- `app/src/test/java/com/pixtridge/studio/EditorSessionStateTest.java`
+- `app/src/test/java/com/pixtridge/studio/EditorProblemTest.java`
+- `app/src/test/java/com/pixtridge/studio/EditorChromeLayoutTest.java`
+- `app/src/androidTest/java/com/pixtridge/studio/MainActivitySmokeTest.java`
 
 ## 6. 自动化测试结果
 

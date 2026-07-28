@@ -35,7 +35,7 @@ Promise.race([ready,new Promise((_,reject)=>setTimeout(()=>reject(new Error('WAS
   const runtimeError=new TextDecoder().decode(globalThis.Module.HEAPU8.subarray(errorPointer,end));
   if(runtimeError)throw new Error(runtimeError);
   if(path.basename(cartPath)==='web-save.p8'){
-    const saveFile='/save/default/cdata/pocket8_html_test.p8d.txt';
+    const saveFile='/save/default/cdata/pixtridge_html_test.p8d.txt';
     globalThis.Module._web_flush_cartdata();
     const first=globalThis.Module.FS.readFile(saveFile,{encoding:'utf8'});
     if(!first.trim())throw new Error('Cartdata flush produced an empty save');

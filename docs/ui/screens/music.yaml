@@ -1,0 +1,16 @@
+schema: 1
+screen: music
+title: Music editor
+capture:
+  target: music
+  ready_marker: Music editor, selected
+  settle_ms: 700
+structure: [top_app_bar, mode_tabs, transport, pattern_strip, flow_flags, channel_cards, preview_graphs]
+layout:
+  horizontal_choice_groups:
+    patterns: { label_position: above, items_position: below }
+acceptance:
+  - { id: music.marker, type: accessibility_exists, value: Music editor, selected }
+  - { id: music.mode_touch_targets, type: minimum_touch_target, minimum_dp: 44 }
+  - { id: music.editor_visible, type: screenshot_present }
+  - { id: music.horizontal_choice_layout, type: visual_review }

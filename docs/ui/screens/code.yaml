@@ -1,0 +1,19 @@
+schema: 1
+screen: code
+title: Code editor
+capture:
+  target: code
+  ready_marker: Code editor, selected
+  settle_ms: 900
+structure:
+  - top_app_bar
+  - mode_tabs
+  - file_tabs
+  - code_editor
+  - editor_status
+  - quick_tools
+acceptance:
+  - { id: code.marker, type: accessibility_exists, value: Code editor, selected }
+  - { id: code.run, type: accessibility_exists, value: Run cart }
+  - { id: code.mode_touch_targets, type: minimum_touch_target, minimum_dp: 44 }
+  - { id: code.status_visible, type: text_exists, value: Ln 1, Col 1 }

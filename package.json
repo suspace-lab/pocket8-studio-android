@@ -1,9 +1,12 @@
 {
-  "name": "pocket8-android-editor",
+  "name": "pixtridge-android-editor",
   "private": true,
   "scripts": {
+    "build:icons": "node tools/generate-lucide-android-icons.mjs",
     "build:editor": "esbuild editor-src/index.js --bundle --minify --format=iife --outfile=app/src/main/assets/editor/codemirror.js",
-    "test:editor": "node tests/editor-logic.test.mjs && node tests/sfx-editor-core.test.js && node tests/music-editor-core.test.js && node tests/cart-core.test.js"
+    "test:editor": "node tests/editor-logic.test.mjs && node tests/sfx-editor-core.test.js && node tests/music-editor-core.test.js && node tests/audio-ir.test.js && node tests/visual-ir.test.js && node tests/tic-audio-scheduler-core.test.js && node tests/grid-canvas.test.mjs && node tests/ui-strip-contract.test.mjs",
+    "ui:report": "node tools/ui-review/generate-report.mjs --current build/ui-review/current --baseline docs/ui/goldens/pixel10-portrait --contracts docs/ui/screens --output build/ui-review/report",
+    "verify:public-source": "sh tools/verify-public-source.sh"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.18.7",
@@ -15,7 +18,9 @@
     "@codemirror/state": "^6.5.2",
     "@codemirror/view": "^6.36.5",
     "@lezer/highlight": "^1.2.1",
-    "codemirror": "^6.0.1"
+    "@replit/codemirror-indentation-markers": "6.5.3",
+    "codemirror": "^6.0.1",
+    "lucide": "^1.25.0"
   },
   "devDependencies": {
     "esbuild": "^0.25.5"

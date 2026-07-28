@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:pixtridge:audio:music:1",
+  "title": "Pixtridge Music Document v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["$schema", "format", "version", "profile", "banks"],
+  "properties": {
+    "$schema": {"const": "urn:pixtridge:audio:music:1"},
+    "format": {"const": "pixtridge.music"},
+    "version": {"const": 1},
+    "profile": {"$ref": "#/$defs/profile"},
+    "banks": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/bank"},
+      "maxItems": 8
+    },
+    "extensions": {"$ref": "#/$defs/extensions"}
+  },
+  "$defs": {
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version"],
+      "properties": {
+        "id": {"enum": ["pico8-compatible", "tic80"]},
+        "version": {"type": "string", "minLength": 1}
+      }
+    },
+    "extensions": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[a-z][a-z0-9.-]*$"},
+      "additionalProperties": true
+    },
+    "source": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["kind", "id"],
+      "properties": {
+        "kind": {"enum": ["sfx", "pattern"]},
+        "id": {"type": "integer", "minimum": 0, "maximum": 63},
+        "enabled": {"type": "boolean"}
+      }
+    },
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["note", "sfx", "command", "param1", "param2"],
+      "properties": {
+        "note": {
+          "oneOf": [
+            {"type": "null"},
+            {"const": "off"},
+            {"type": "integer", "minimum": 0, "maximum": 95}
+          ]
+        },
+        "sfx": {"type": "integer", "minimum": 0, "maximum": 63},
+        "command": {
+          "enum": ["none", "volume", "chord", "jump", "slide", "pitch", "vibrato", "delay"]
+        },
+        "param1": {"type": "integer", "minimum": 0, "maximum": 15},
+        "param2": {"type": "integer", "minimum": 0, "maximum": 15},
+        "extensions": {"$ref": "#/$defs/extensions"}
+      }
+    },
+    "pattern": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "rows"],
+      "properties": {
+        "id": {"type": "integer", "minimum": 0, "maximum": 59},
+        "rows": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {"$ref": "#/$defs/row"}
+        },
+        "extensions": {"$ref": "#/$defs/extensions"}
+      }
+    },
+    "frame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "channels", "flow"],
+      "properties": {
+        "id": {"type": "integer", "minimum": 0, "maximum": 63},
+        "channels": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {"$ref": "#/$defs/source"}
+        },
+        "flow": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["loopStart", "loopEnd", "stop"],
+          "properties": {
+            "loopStart": {"type": "boolean"},
+            "loopEnd": {"type": "boolean"},
+            "stop": {"type": "boolean"}
+          }
+        },
+        "extensions": {"$ref": "#/$defs/extensions"}
+      }
+    },
+    "sequence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "tempo", "speed", "rows", "frames"],
+      "properties": {
+        "id": {"type": "integer", "minimum": 0, "maximum": 63},
+        "tempo": {"type": "integer", "minimum": 1, "maximum": 255},
+        "speed": {"type": "integer", "minimum": 1, "maximum": 31},
+        "rows": {"type": "integer", "minimum": 1, "maximum": 64},
+        "frames": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {"$ref": "#/$defs/frame"}
+        },
+        "extensions": {"$ref": "#/$defs/extensions"}
+      }
+    },
+    "bank": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "patterns", "sequences"],
+      "properties": {
+        "id": {"type": "integer", "minimum": 0, "maximum": 7},
+        "patterns": {
+          "type": "array",
+          "maxItems": 60,
+          "items": {"$ref": "#/$defs/pattern"}
+        },
+        "sequences": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {"$ref": "#/$defs/sequence"}
+        },
+        "extensions": {"$ref": "#/$defs/extensions"}
+      }
+    }
+  }
+}

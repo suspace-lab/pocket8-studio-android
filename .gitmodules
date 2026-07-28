@@ -1,3 +1,6 @@
 [submodule "third_party/fake08"]
 	path = third_party/fake08
 	url = https://github.com/jtothebell/fake-08.git
+[submodule "third_party/tic80"]
+	path = third_party/tic80
+	url = https://github.com/nesbox/TIC-80.git

@@ -11,6 +11,14 @@ patterns[6] = {flags:4,channels:[{enabled:true,sfx:4},{enabled:false,sfx:0},{ena
 assert.equal(MusicEditor.nextPattern(3,index=>patterns[index]),4);
 assert.equal(MusicEditor.nextPattern(5,index=>patterns[index]),3);
 assert.equal(MusicEditor.nextPattern(6,index=>patterns[index]),null);
+assert.deepEqual(MusicEditor.flowSettings(index=>patterns[index]),{loopStart:3,loopEnd:5,songEnd:6});
+const changedFlow = MusicEditor.withFlowSettings(patterns,{loopStart:2,loopEnd:7,songEnd:9});
+assert.equal(changedFlow[2].flags,1);
+assert.equal(changedFlow[7].flags,2);
+assert.equal(changedFlow[9].flags,4);
+assert.equal(changedFlow[3].flags,0);
+assert.equal(changedFlow[5].flags,0);
+assert.equal(changedFlow[6].flags,0);
 
 const sfx = {
   1:{speed:12,loopStart:4,loopEnd:8},

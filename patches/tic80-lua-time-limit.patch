@@ -1,0 +1,74 @@
+diff --git a/src/api/lua.c b/src/api/lua.c
+index 696d856..8c63ecf 100644
+--- a/src/api/lua.c
++++ b/src/api/lua.c
+@@ -33,6 +33,42 @@
+ 
+ s32 luaopen_lpeg(lua_State *lua);
+ 
++static const char PixtridgeCoreRegistryKey;
++
++static tic_core* getHookCore(lua_State* lua)
++{
++    lua_pushlightuserdata(lua, (void*)&PixtridgeCoreRegistryKey);
++    lua_gettable(lua, LUA_REGISTRYINDEX);
++    tic_core* core = lua_touserdata(lua, -1);
++    lua_pop(lua, 1);
++    return core;
++}
++
++static void setExecutionDeadline(tic_core* core)
++{
++    if(!core || !core->currentVM || !core->data || !core->data->counter || !core->data->freq)
++        return;
++
++    lua_State* lua = core->currentVM;
++    const u64 timeout = core->data->freq(core->data->data) / 4;
++    lua_pushliteral(lua, "pixtridge.execution.deadline");
++    lua_pushinteger(lua, (lua_Integer)(core->data->counter(core->data->data) + timeout));
++    lua_settable(lua, LUA_REGISTRYINDEX);
++}
++
++static void executionHook(lua_State* lua, lua_Debug* debug)
++{
++    (void)debug;
++    tic_core* core = getHookCore(lua);
++    if(!core || !core->data || !core->data->counter) return;
++    lua_pushliteral(lua, "pixtridge.execution.deadline");
++    lua_gettable(lua, LUA_REGISTRYINDEX);
++    const u64 deadline = (u64)lua_tointeger(lua, -1);
++    lua_pop(lua, 1);
++    if(deadline && core->data->counter(core->data->data) > deadline)
++        luaL_error(lua, "execution timeout (250 ms)");
++}
++
+ static inline s32 getLuaNumber(lua_State* lua, s32 index)
+ {
+     return (s32)lua_tonumber(lua, index);
+@@ -1556,6 +1592,10 @@ static bool initLua(tic_mem* tic, const char* code)
+     closeLua(tic);
+ 
+     lua_State* lua = core->currentVM = luaL_newstate();
++    lua_pushlightuserdata(lua, (void*)&PixtridgeCoreRegistryKey);
++    lua_pushlightuserdata(lua, core);
++    lua_settable(lua, LUA_REGISTRYINDEX);
++    lua_sethook(lua, executionHook, LUA_MASKCOUNT, 10000);
+     lua_open_builtins(lua);
+ 
+     initLuaAPI(core);
+@@ -1565,6 +1605,7 @@ static bool initLua(tic_mem* tic, const char* code)
+ 
+         lua_settop(lua, 0);
+ 
++        setExecutionDeadline(core);
+         if(luaL_loadstring(lua, code) != LUA_OK || lua_pcall(lua, 0, LUA_MULTRET, 0) != LUA_OK)
+         {
+             core->data->error(core->data->data, lua_tostring(lua, -1));
+@@ -1601,6 +1642,7 @@ static s32 msghandler (lua_State *lua)
+ */
+ static s32 docall (lua_State *lua, s32 narg, s32 nres) 
+ {
++    setExecutionDeadline(getHookCore(lua));
+     s32 status = 0;
+     s32 base = lua_gettop(lua) - narg;  /* function index */
+     lua_pushcfunction(lua, msghandler);  /* push message handler */

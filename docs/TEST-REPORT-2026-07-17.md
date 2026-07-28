@@ -1,10 +1,10 @@
-# Pocket-8 Studio Android 测试报告
+# Pixtridge Android 测试报告
 
 > 后续的 IDE UI/CodeMirror 升级已经修复了本文记录的横屏不可用、`.p8.txt`、Gradle 无单测、触控尺寸和多项编辑体验问题。最新结果见 [`IDE-UI-EDITOR-UPGRADE-2026-07-17.md`](IDE-UI-EDITOR-UPGRADE-2026-07-17.md)。本文保留为升级前基线。
 
 - 测试日期：2026-07-17
 - 测试版本：`0.1.0`（versionCode 1）
-- 应用 ID：`com.pocket8.studio`
+- 应用 ID：`com.pixtridge.studio`
 - 结论：**核心闭环适合继续内部 Alpha；不建议按当前状态判定为可发布版本。**
 
 ## 1. 摘要
@@ -90,7 +90,7 @@ Lint 的两个警告：
 | 已有资源型 PNG 项目运行 | 通过 | 已存在的资源型项目可运行并显示 `RESOURCE-ONLY PNG IMPORT` |
 | PICO-8 source 导出 | **部分失败** | 内容完整并包含最新 `--qa` 修改，但系统实际保存为 `QA_Test_20260717-copy.p8.txt`（1202 bytes） |
 | Playable HTML 导出 | 通过 | 实际生成 `QA_Test_20260717-copy.html`（964950 bytes），doctype/HTML 文件头正确；独立 WASM 验证脚本也通过 |
-| Pocket-8 Pro 购买 | 部分通过 | 一次性购买说明与跳转确认框正常；本轮取消，未进行真实 Play 交易 |
+| Pixtridge Pro 购买 | 部分通过 | 一次性购买说明与跳转确认框正常；本轮取消，未进行真实 Play 交易 |
 | About & licenses | 通过 | 非官方/无关联声明清楚，第三方许可可查看，支持清理当前项目运行时数据 |
 
 ## 5. 易用性与可访问性问题

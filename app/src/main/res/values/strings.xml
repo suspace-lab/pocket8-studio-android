@@ -1,13 +1,14 @@
 <resources>
-    <string name="action_run">▶ Run</string>
-    <string name="action_stop">■ Stop</string>
+    <string name="action_run">Run</string>
+    <string name="action_stop">Stop</string>
     <string name="run_starting">Starting…</string>
     <string name="app_loading">Loading…</string>
+    <string name="no_project">No project</string>
 
-    <string name="save_status_unsaved">● Unsaved</string>
-    <string name="save_status_saving">◌ Saving…</string>
-    <string name="save_status_problem">● Problem</string>
-    <string name="save_status_saved">● Saved</string>
+    <string name="save_status_unsaved">Unsaved</string>
+    <string name="save_status_saving">Saving…</string>
+    <string name="save_status_problem">Problem</string>
+    <string name="save_status_saved">Saved</string>
 
     <string name="editor_position">Ln %1$d, Col %2$d</string>
     <plurals name="editor_tokens_estimated">
@@ -19,8 +20,8 @@
         <item quantity="other">%1$d / %2$d tokens</item>
     </plurals>
     <plurals name="editor_problem_count">
-        <item quantity="one">● %d Problem</item>
-        <item quantity="other">● %d Problems</item>
+        <item quantity="one">%d Problem</item>
+        <item quantity="other">%d Problems</item>
     </plurals>
     <plurals name="problem_error_count">
         <item quantity="one">%d error</item>
@@ -31,8 +32,6 @@
         <item quantity="other">%d warnings</item>
     </plurals>
     <string name="problems_summary">%1$s, %2$s</string>
-    <string name="docs_select_api">Select a PICO-8 API in the editor</string>
-    <string name="docs_placeholder">Function signatures and concise documentation appear here.</string>
 
-    <string name="about_content">Pocket-8 Studio\n\nUnofficial, local-first fantasy-console creator. Not affiliated with or endorsed by Lexaloffle Games.\n\n%1$s</string>
+    <string name="about_content">Pixtridge\n\nUnofficial, local-first fantasy-console creator. Not affiliated with or endorsed by Lexaloffle Games.\n\n%1$s</string>
 </resources>

@@ -1,0 +1,242 @@
+diff --git a/source/cart.cpp b/source/cart.cpp
+--- a/source/cart.cpp
++++ b/source/cart.cpp
+@@ -344,8 +344,14 @@ bool Cart::loadCartFromString(std::string cartStr) {
+         }
+         else if (currSec == "__lua__"){
+             if (std::regex_match(line, sm, _includeRegex)) {
++                const std::string includeName = sm[1].str();
++                if (FullCartPath.empty() || isAbsolutePath(includeName) ||
++                        includeName.find("..") != std::string::npos) {
++                    LoadError = "External #include is disabled for in-memory carts";
++                    return false;
++                }
+                 auto dir = getDirectory(FullCartPath);
+-                auto fullPath = dir + "/" + sm[1].str();
++                auto fullPath = dir + "/" + includeName;
+ 
+                 auto includeContents = get_file_contents(fullPath);
+                 if (includeContents.length() > 0){
+diff --git a/source/vm.cpp b/source/vm.cpp
+--- a/source/vm.cpp
++++ b/source/vm.cpp
+@@ -980,6 +980,6 @@ const int MemoryUpperBound = 0x10000;
+ 
+ uint8_t Vm::vm_peek(int addr){
+-    if (addr < 0 || addr > MemoryUpperBound){
++    if (addr < 0 || addr >= MemoryUpperBound){
+         return 0;
+     }
+ 
+@@ -1021,7 +1021,7 @@ fix32 Vm::vm_peek4(int addr){
+ 
+ void Vm::vm_poke(int addr, uint8_t value){
+     //todo: check how pico 8 handles out of bounds
+-    if (addr < 0 || addr > MemoryUpperBound){
++    if (addr < 0 || addr >= MemoryUpperBound){
+         return;
+     }
+     
+@@ -1044,7 +1044,15 @@ bool Vm::vm_cartdata(string key) {
+         _cartLoadError = "cart data id too long";
+         return false;
+     }
+-    //todo: validate chars
++    const bool safeKey = std::all_of(key.begin(), key.end(), [](char value) {
++        return (value >= 'a' && value <= 'z') ||
++               (value >= 'A' && value <= 'Z') ||
++               (value >= '0' && value <= '9') || value == '_' || value == '-';
++    });
++    if (!safeKey) {
++        _cartLoadError = "cart data id contains unsupported characters";
++        return false;
++    }
+ 
+     // If we have a current key, save its data before switching
+     if (_currentCartdataKey.length() > 0) {
+@@ -1130,27 +1138,15 @@ void Vm::vm_reload(int destaddr, int sourceaddr, int len, string filename){
+         return;
+     }
+ 
+-    Cart* cart = _loadedCart;
+-    bool multicart = false;
+-
++    // Pixtridge carts are supplied as immutable in-memory bytes. Deny the
++    // optional filename form so untrusted Lua cannot read arbitrary files in
++    // the Android app sandbox through reload().
+     if (filename.length() > 0) {
+-        cart = new Cart(filename, _host->getCartDirectory());
+-        if (cart->LoadError.length() > 0) {
+-            //error, can't load cart
+-            //todo: see what kind of error pico 8 throws, emulate
+-            delete cart;
+-
+-            return;
+-        }
+-
+-        multicart = true;
++        _cartLoadError = "external cartridge reload is disabled by the host";
++        return;
+     }
+ 
+-    vm_reload(destaddr, sourceaddr, len, cart);
+-
+-    if (multicart) {
+-        delete cart;
+-    }
++    vm_reload(destaddr, sourceaddr, len, _loadedCart);
+ }
+ 
+ void Vm::vm_memset(int destaddr, uint8_t val, int len){
+@@ -1345,27 +1341,11 @@ void Vm::vm_extcmd(std::string cmd){
+ 
+ bool Vm::vm_load(std::string filename, std::string breadcrumb, std::string param){
+     Logger_Write("vm_load: loading %s\n", filename.c_str());
+-    
+-    _cartBreadcrumb = breadcrumb;
+-    if (param.length() > 0) {
+-        _cartParam = param;
+-    }
+ 
+-    if (_currentCartdataKey.length() > 0) {
+-        _host->saveCartData(_currentCartdataKey, getSerializedCartData());
+-    }
+-    
+-    _prevCartKey = CurrentCartFilename();
+-    
+-    bool success = LoadCart(filename);
+-    
+-    // Only run if cart loaded successfully
+-    if (success) {
+-        vm_run();
+-        return true;
+-    } else {
+-        return false;
+-    }
++    // The Android host does not expose a cartridge filesystem to user code.
++    // Cart switching is owned by the Java/JNI in-memory loading boundary.
++    _cartLoadError = "external cartridge loading is disabled by the host";
++    return false;
+ }
+ 
+ void Vm::vm_reset(){
+diff --git a/source/p8GlobalLuaFunctions.h b/source/p8GlobalLuaFunctions.h
+--- a/source/p8GlobalLuaFunctions.h
++++ b/source/p8GlobalLuaFunctions.h
+@@ -421,13 +421,14 @@ function load(arg, arg2, arg3)
+     
+ end
+ 
+---todo: make this bettter/verify the list
++-- Pixtridge cart sandbox allowlist. Host filesystem and BIOS-management
++-- functions deliberately remain outside the environment given to a cart.
+ function __is_api(funcname)
+ local picofuncnames = {
+     -- standard lua functions
+     assert = 1, getmetatable = 1, inext = 1, next = 1, ipairs = 1, pairs = 1, rawequal = 1,
+     rawlen = 1, rawget = 1, rawset = 1, setmetatable = 1, type = 1, pack = 1, unpack = 1,
+-    load = 1, print = 1, select = 1, tostring = 1,
++    print = 1, select = 1, tostring = 1,
+     -- pico-8 math
+     max = 1, min = 1, mid = 1, ceil = 1, flr = 1, cos = 1, sin = 1, atan2 = 1, sqrt = 1,
+     abs = 1, sgn = 1, band = 1, bor = 1, bxor = 1, bnot = 1, shl = 1, shr = 1, lshr = 1,
+@@ -453,14 +454,9 @@ local picofuncnames = {
+     count = 1, add = 1, sub = 1, foreach = 1, all = 1, del = 1, deli = 1,
+     -- pico-8 cart data
+     dget = 1, dset = 1, cartdata = 1,
+-    -- pico-8 cart management
+-    load = 1, save = 1, info = 1, abort = 1, folder = 1,
+-    resume = 1, reboot = 1, dir = 1, ls = 1, flip = 1, mapdraw = 1, menuitem = 1,
++    -- safe cart-local management
++    flip = 1, mapdraw = 1, menuitem = 1,
+     cstore = 1, _set_fps = 1,
+-    -- fake-08 internal
+-    __ispaused = 1, __resetcart = 1, __loaddefaultcart = 1, __loadsettingscart = 1,
+-    __listcarts = 1, __listdirs = 1, __cd = 1, __pwd = 1,
+-    __getbioserror = 1, __getsetting = 1, __setsetting = 1, __loadlabel = 1
+  }
+  return picofuncnames[funcname] == 1
+ end
+diff --git a/test/vmtests.cpp b/test/vmtests.cpp
+--- a/test/vmtests.cpp
++++ b/test/vmtests.cpp
+@@ -124,6 +124,19 @@ TEST_CASE("Vm memory functions") {
+ 
+         CHECK_EQ(vm->vm_dget(13), (fix32)56);
+     }
++    SUBCASE("cart data keys cannot traverse directories"){
++        CHECK_FALSE(vm->vm_cartdata("../another-project"));
++        CHECK_FALSE(vm->vm_cartdata("folder/cart"));
++        CHECK(vm->vm_cartdata("safe-key_01") == false);
++    }
++    SUBCASE("external cart loading is disabled"){
++        CHECK_FALSE(vm->vm_load("/data/local/tmp/foreign.p8", "", ""));
++    }
++    SUBCASE("single-byte access rejects the one-past-end address"){
++        vm->vm_poke(0x10000, 0xff);
++
++        CHECK(vm->vm_peek(0x10000) == 0);
++    }
+     SUBCASE("poking cart data"){
+         //need to poke after cartdata is called to set the current key, otherwise it will get wiped
+         vm->vm_cartdata("dummy");
+diff --git a/test/pixtridgeSecurityTests.cpp b/test/pixtridgeSecurityTests.cpp
+new file mode 100644
+--- /dev/null
++++ b/test/pixtridgeSecurityTests.cpp
+@@ -0,0 +1,16 @@
++#include <string>
++
++#include "doctest.h"
++#include "../source/cart.h"
++
++TEST_CASE("In-memory carts cannot include host files") {
++    const std::string source =
++        "pico-8 cartridge // http://www.pico-8.com\n"
++        "version 42\n"
++        "__lua__\n"
++        "#include ../../private.txt\n";
++    Cart cart(reinterpret_cast<const unsigned char*>(source.data()), source.size());
++
++    CHECK(cart.LoadError == "External #include is disabled for in-memory carts");
++    CHECK(cart.LuaString.empty());
++}
+diff --git a/test/endtoendtests.cpp b/test/endtoendtests.cpp
+--- a/test/endtoendtests.cpp
++++ b/test/endtoendtests.cpp
+@@ -196,6 +196,15 @@ TEST_CASE("Loading and running carts") {
+ 
+         vm->CloseCart();
+     }
++    SUBCASE("cart sandbox hides host and interpreter capabilities"){
++        vm->LoadCart("pixtridge-sandbox-test.p8", false);
++        vm->vm_run();
++        vm->Step();
++
++        CHECK(vm->GetBiosError() == "");
++        CHECK(vm->vm_peek(0) == 1);
++        vm->CloseCart();
++    }
+     SUBCASE("pset 0,0 test cart renders correctly"){
+         vm->LoadCart("pset00-test.p8", false);
+         vm->vm_run();
+diff --git a/test/carts/pixtridge-sandbox-test.p8 b/test/carts/pixtridge-sandbox-test.p8
+new file mode 100644
+--- /dev/null
++++ b/test/carts/pixtridge-sandbox-test.p8
+@@ -0,0 +1,15 @@
++pico-8 cartridge // http://www.pico-8.com
++version 42
++__lua__
++function _init()
++ local safe = load == nil and loadfile == nil and dofile == nil
++  and require == nil and package == nil
++  and io == nil and os == nil and debug == nil
++  and _G == nil
++  and __load == nil and __cd == nil and __pwd == nil
++  and __listcarts == nil and __listdirs == nil
++  and __getsetting == nil and __setsetting == nil
++  and __loadlabel == nil and save == nil
++  and folder == nil and dir == nil and ls == nil
++ poke(0,safe and 1 or 0)
++end

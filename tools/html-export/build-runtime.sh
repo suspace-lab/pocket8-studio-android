@@ -29,6 +29,18 @@ if ! grep -q 'void Vm::FlushCartData()' "$CORE_DIR/source/vm.cpp"; then
   echo "The HTML cartdata flush patch is missing. Run ./gradlew prepareFake08HtmlCartdataPatch first." >&2
   exit 1
 fi
+if ! grep -q 'Pixtridge independent implementation' "$CORE_DIR/source/filehelpers.cpp"; then
+  echo "The commercial-safe helper patch is missing. Run ./gradlew prepareFake08CommercialHelpersPatch first." >&2
+  exit 1
+fi
+if ! grep -q 'Pixtridge cart sandbox allowlist' "$CORE_DIR/source/p8GlobalLuaFunctions.h"; then
+  echo "The cartridge sandbox patch is missing. Run ./gradlew prepareFake08CartSandboxPatch first." >&2
+  exit 1
+fi
+if ! grep -q 'addr >= MemoryUpperBound' "$CORE_DIR/source/vm.cpp"; then
+  echo "The cartridge memory-boundary patch is missing. Run ./gradlew prepareFake08CartSandboxPatch first." >&2
+  exit 1
+fi
 
 ARCHIVE=fake08_libretro_emscripten.a
 make -C "$LIBRETRO_DIR" clean platform=emscripten STATIC_LINKING=1 TARGET="$ARCHIVE" CXX="em++ -fexceptions" AR=emar

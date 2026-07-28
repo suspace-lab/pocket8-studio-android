@@ -16,13 +16,11 @@ import {
   HighlightStyle,
   StreamLanguage,
   bracketMatching,
-  foldGutter,
-  foldKeymap,
   indentOnInput,
+  indentRange,
   indentUnit,
   syntaxHighlighting,
 } from '@codemirror/language';
-import {lua} from '@codemirror/legacy-modes/mode/lua';
 import {
   acceptCompletion,
   autocompletion,
@@ -46,12 +44,95 @@ import {
 import {gotoLine, highlightSelectionMatches, openSearchPanel, searchKeymap} from '@codemirror/search';
 import {lintGutter, setDiagnostics as setCodeMirrorDiagnostics} from '@codemirror/lint';
 import {tags} from '@lezer/highlight';
+import {indentationMarkers} from '@replit/codemirror-indentation-markers';
+import {
+  ArrowRight,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Circle,
+  ClipboardPaste,
+  Copy,
+  CornerDownRight,
+  Eraser,
+  FlipHorizontal2,
+  FlipVertical2,
+  Grid2X2,
+  Hand,
+  Minus,
+  PaintBucket,
+  Pencil,
+  Pipette,
+  Play,
+  Plus,
+  Redo2,
+  Repeat2,
+  RotateCw,
+  Scan,
+  Slash,
+  Square,
+  Stamp,
+  Trash2,
+  Undo2,
+  VolumeX,
+  WandSparkles,
+  createIcons,
+} from 'lucide';
 
 import {countPico8Tokens, PICO8_TOKEN_LIMIT, semanticHighlightSpans, wrapSelectionText} from './editor-logic.mjs';
+import {pico8Lua} from './pico8-lua-mode.mjs';
 import {PICO8_CALLBACKS, Pico8LanguageService} from './pico8-language-service.mjs';
+import {TIC80_CALLBACKS, Tic80LanguageService} from './tic80-language-service.mjs';
 
-const languageService = new Pico8LanguageService();
-const luaLanguage = StreamLanguage.define(lua);
+const pixtridgeIcons = {
+  ArrowRight,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Circle,
+  ClipboardPaste,
+  Copy,
+  CornerDownRight,
+  Eraser,
+  FlipHorizontal2,
+  FlipVertical2,
+  Grid2X2,
+  Hand,
+  Minus,
+  PaintBucket,
+  Pencil,
+  Pipette,
+  Play,
+  Plus,
+  Redo2,
+  Repeat2,
+  RotateCw,
+  Scan,
+  Slash,
+  Square,
+  Stamp,
+  Trash2,
+  Undo2,
+  VolumeX,
+  WandSparkles,
+};
+
+window.renderPixtridgeIcons = (root = document) => createIcons({
+  icons: pixtridgeIcons,
+  root,
+  attrs: {'stroke-width': 2, 'aria-hidden': 'true'},
+});
+
+let editorTarget = 'pico8-compatible';
+let languageService = new Pico8LanguageService();
+let lifecycleCallbacks = PICO8_CALLBACKS;
+let semanticGeneration = 0;
+const codeStats = value => editorTarget === 'tic80'
+  ? {count: new TextEncoder().encode(value).length, limit: 512 * 1024, estimated: false, unit: 'bytes'}
+  : {count: countPico8Tokens(value), limit: PICO8_TOKEN_LIMIT, estimated: true, unit: 'tokens'};
+const luaLanguage = StreamLanguage.define(pico8Lua);
 const syntaxColors = HighlightStyle.define([
   {tag: tags.keyword, color: '#C792EA'},
   {tag: [tags.name, tags.variableName], color: '#D7DEE9'},
@@ -73,15 +154,21 @@ function buildSemanticDecorations(state) {
   const spans = semanticHighlightSpans(
     source,
     languageService.apiItems.map(item => item.label),
-    PICO8_CALLBACKS,
+    lifecycleCallbacks,
   );
   return Decoration.set(spans.map(span => semanticMarks[span.kind].range(span.from, span.to)), true);
 }
 
 const pico8SemanticHighlighting = ViewPlugin.fromClass(class {
-  constructor(view) { this.decorations = buildSemanticDecorations(view.state); }
+  constructor(view) {
+    this.generation = semanticGeneration;
+    this.decorations = buildSemanticDecorations(view.state);
+  }
   update(update) {
-    if (update.docChanged) this.decorations = buildSemanticDecorations(update.state);
+    if (update.docChanged || this.generation !== semanticGeneration) {
+      this.generation = semanticGeneration;
+      this.decorations = buildSemanticDecorations(update.state);
+    }
   }
 }, {decorations: plugin => plugin.decorations});
 
@@ -103,15 +190,19 @@ const editorTheme = EditorView.theme({
     caretColor: '#C7CEE4',
     padding: '12px 0 max(24px, var(--editor-bottom-inset, 24px))',
   },
-  '.cm-line': {padding: '0 12px 0 8px'},
+  '.cm-line': {padding: '0 12px 0 4px'},
   '.cm-cursor, .cm-dropCursor': {borderLeftColor: '#C7CEE4', borderLeftWidth: '2px'},
   '.cm-gutters': {
     backgroundColor: '#0B0E14',
     color: '#596170',
     border: 'none',
-    minWidth: '42px',
+    minWidth: '0',
   },
-  '.cm-lineNumbers .cm-gutterElement': {padding: '0 8px 0 6px'},
+  '.cm-lineNumbers .cm-gutterElement': {minWidth: '24px', padding: '0 4px'},
+  '.cm-gutter-lint': {width: '10px'},
+  '.cm-gutter-lint .cm-gutterElement': {padding: '0'},
+  '.cm-indent-markers': {isolation: 'isolate'},
+  '.cm-indent-markers::before': {left: '4px'},
   '.cm-activeLine': {backgroundColor: 'rgba(89,106,165,.10)'},
   '.cm-activeLineGutter': {backgroundColor: 'rgba(89,106,165,.08)', color: '#A7AFBD'},
   '.cm-selectionBackground, .cm-content ::selection': {backgroundColor: 'rgba(89,106,165,.35) !important'},
@@ -155,6 +246,27 @@ const editorTheme = EditorView.theme({
   '& .cm-pico8-callback, & .cm-pico8-callback *': {color: '#82AAFF !important', fontWeight: '600'},
   '& .cm-cart-function, & .cm-cart-function *': {color: '#A9C7FF !important'},
   '.cm-tooltip.cm-completionInfo': {maxWidth: 'min(76vw, 360px)', padding: '10px 12px', lineHeight: '1.45'},
+  '.cm-tooltip.cm-tooltip-hover': {
+    maxWidth: 'min(calc(100vw - 24px), 390px)',
+    maxHeight: 'min(42vh, 340px)',
+    overflow: 'auto',
+    padding: '12px 14px',
+    lineHeight: '1.45',
+  },
+  '.cm-pico8-docs': {minWidth: '210px', whiteSpace: 'normal'},
+  '.cm-pico8-doc-signature': {display: 'block', color: '#F1F3F5', fontFamily: 'ui-monospace, monospace'},
+  '.cm-pico8-doc-body': {marginTop: '6px', color: '#A7AFBD'},
+  '.cm-pico8-doc-params': {marginTop: '10px', paddingTop: '9px', borderTop: '1px solid #343D4C'},
+  '.cm-pico8-doc-params-title': {marginBottom: '6px', color: '#D7DEE9', fontSize: '12px', fontWeight: '600'},
+  '.cm-pico8-doc-param': {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(64px, auto) 1fr',
+    gap: '10px',
+    padding: '3px 0',
+    alignItems: 'start',
+  },
+  '.cm-pico8-doc-param code': {color: '#67D4CC', fontFamily: 'ui-monospace, monospace'},
+  '.cm-pico8-doc-param span': {color: '#A7AFBD'},
   '.cm-diagnosticText': {lineHeight: '1.4'},
   '.cm-lintRange-error': {backgroundImage: 'none', textDecoration: 'underline wavy #ED6170'},
   '.cm-lintRange-warning': {backgroundImage: 'none', textDecoration: 'underline wavy #EBAA43'},
@@ -190,13 +302,33 @@ function toCompletion(item) {
 
 function completionInfo(item) {
   const dom = document.createElement('div');
+  dom.className = 'cm-pico8-docs';
   const signature = document.createElement('strong');
+  signature.className = 'cm-pico8-doc-signature';
   signature.textContent = item.signature || item.label;
   const docs = document.createElement('div');
+  docs.className = 'cm-pico8-doc-body';
   docs.textContent = item.documentation || item.detail || '';
-  docs.style.color = '#A7AFBD';
-  docs.style.marginTop = '6px';
   dom.append(signature, docs);
+  if (item.parameters?.length) {
+    const parameters = document.createElement('div');
+    parameters.className = 'cm-pico8-doc-params';
+    const title = document.createElement('div');
+    title.className = 'cm-pico8-doc-params-title';
+    title.textContent = 'Parameters';
+    parameters.append(title);
+    for (const parameter of item.parameters) {
+      const row = document.createElement('div');
+      row.className = 'cm-pico8-doc-param';
+      const name = document.createElement('code');
+      name.textContent = parameter.display || parameter.name;
+      const description = document.createElement('span');
+      description.textContent = parameter.documentation;
+      row.append(name, description);
+      parameters.append(row);
+    }
+    dom.append(parameters);
+  }
   return {dom};
 }
 
@@ -211,7 +343,7 @@ const picoHover = hoverTooltip((view, position, side) => {
   if ((start === position && side < 0) || (end === position && side > 0)) return null;
   const item = languageService.getHoverInfo(view.state.sliceDoc(start, end));
   if (!item) return null;
-  return {pos: start, end, above: true, create: () => completionInfo(item)};
+  return {pos: start, end, above: false, strictSide: true, create: () => completionInfo(item)};
 }, {
   hideOn: transaction => {
     const completion = completionStatus(transaction.state);
@@ -220,7 +352,7 @@ const picoHover = hoverTooltip((view, position, side) => {
   hideOnChange: 'touch',
 });
 
-window.createPocket8Editor = function createPocket8Editor(host, initial, callbacks = {}) {
+window.createPixtridgeEditor = function createPixtridgeEditor(host, initial, callbacks = {}) {
   let suppressChange = false;
   let diagnosticTimer = 0;
   let internalDiagnostics = [];
@@ -233,15 +365,12 @@ window.createPocket8Editor = function createPocket8Editor(host, initial, callbac
   const notifyState = state => {
     const selection = state.selection.main;
     const line = state.doc.lineAt(selection.head);
-    const word = wordAt(state, selection.head);
     callbacks.onState?.({
       selection: {from: selection.from, to: selection.to},
       line: line.number,
       column: selection.head - line.from + 1,
       scrollTop: Math.round(view.scrollDOM.scrollTop),
       focused: view.hasFocus,
-      symbol: word,
-      documentation: languageService.getHoverInfo(word),
       canUndo: undoDepth(state) > 0,
       canRedo: redoDepth(state) > 0,
     });
@@ -251,7 +380,7 @@ window.createPocket8Editor = function createPocket8Editor(host, initial, callbac
     if (update.docChanged && !suppressChange) {
       const value = update.state.doc.toString();
       callbacks.onChange?.(value);
-      callbacks.onTokenStats?.({count: countPico8Tokens(value), limit: PICO8_TOKEN_LIMIT, estimated: true});
+      callbacks.onTokenStats?.(codeStats(value));
       clearTimeout(diagnosticTimer);
       diagnosticTimer = window.setTimeout(() => refreshDiagnostics(), 260);
     }
@@ -272,10 +401,10 @@ window.createPocket8Editor = function createPocket8Editor(host, initial, callbac
         highlightActiveLineGutter(),
         highlightSpecialChars(),
         history(),
-        foldGutter({openText: '⌄', closedText: '›'}),
         drawSelection(),
         dropCursor(),
         EditorState.allowMultipleSelections.of(true),
+        EditorState.tabSize.of(2),
         indentOnInput(),
         indentUnit.of('  '),
         bracketMatching(),
@@ -286,6 +415,12 @@ window.createPocket8Editor = function createPocket8Editor(host, initial, callbac
         luaLanguage,
         syntaxHighlighting(syntaxColors),
         pico8SemanticHighlighting,
+        indentationMarkers({
+          highlightActiveBlock: false,
+          markerType: 'fullScope',
+          thickness: 1,
+          colors: {dark: 'rgba(151, 158, 168, .30)'},
+        }),
         lintGutter(),
         picoHover,
         keymap.of([
@@ -295,10 +430,8 @@ window.createPocket8Editor = function createPocket8Editor(host, initial, callbac
           ...completionKeymap,
           ...searchKeymap,
           ...historyKeymap,
-          ...foldKeymap,
           ...defaultKeymap,
         ]),
-        EditorView.lineWrapping,
         EditorView.contentAttributes.of({
           autocapitalize: 'off',
           autocomplete: 'off',
@@ -332,7 +465,7 @@ window.createPocket8Editor = function createPocket8Editor(host, initial, callbac
     view.dispatch({changes: {from: 0, to: view.state.doc.length, insert: text}, selection: {anchor: safeAnchor, head: safeHead}});
     suppressChange = false;
     if (Number.isFinite(savedState?.scrollTop)) view.scrollDOM.scrollTop = Math.max(0, savedState.scrollTop);
-    callbacks.onTokenStats?.({count: countPico8Tokens(text), limit: PICO8_TOKEN_LIMIT, estimated: true});
+    callbacks.onTokenStats?.(codeStats(text));
     refreshDiagnostics();
     notifyState(view.state);
   }
@@ -374,13 +507,19 @@ window.createPocket8Editor = function createPocket8Editor(host, initial, callbac
       column: selection.head - line.from + 1,
       scrollTop: Math.round(view.scrollDOM.scrollTop),
       focused: view.hasFocus,
-      tokens: {count: countPico8Tokens(view.state.doc.toString()), limit: PICO8_TOKEN_LIMIT, estimated: true},
+      tokens: codeStats(view.state.doc.toString()),
       diagnostics: internalDiagnostics.concat(externalDiagnostics),
     };
   }
 
+  function formatDocument() {
+    const changes = indentRange(view.state, 0, view.state.doc.length);
+    if (!changes.empty) view.dispatch({changes, scrollIntoView: true, userEvent: 'input.format'});
+    return true;
+  }
+
   function command(name) {
-    return ({undo, redo, find: openSearchPanel, goto: gotoLine, indent: indentMore}[name]?.(view)) || false;
+    return ({undo, redo, find: openSearchPanel, goto: gotoLine, indent: indentMore, format: formatDocument}[name]?.(view)) || false;
   }
 
   function setExternalDiagnostics(items) {
@@ -439,12 +578,24 @@ window.createPocket8Editor = function createPocket8Editor(host, initial, callbac
     if (Number.isFinite(savedState?.scrollTop)) view.scrollDOM.scrollTop = Math.max(0, savedState.scrollTop);
   }
 
-  callbacks.onTokenStats?.({count: countPico8Tokens(String(initial || '')), limit: PICO8_TOKEN_LIMIT, estimated: true});
+  function setTarget(target) {
+    editorTarget = target === 'tic80' ? 'tic80' : 'pico8-compatible';
+    languageService = editorTarget === 'tic80'
+      ? new Tic80LanguageService() : new Pico8LanguageService();
+    lifecycleCallbacks = editorTarget === 'tic80' ? TIC80_CALLBACKS : PICO8_CALLBACKS;
+    semanticGeneration++;
+    view.dispatch({selection: view.state.selection});
+    callbacks.onTokenStats?.(codeStats(view.state.doc.toString()));
+    refreshDiagnostics();
+  }
+
+  callbacks.onTokenStats?.(codeStats(String(initial || '')));
   window.setTimeout(refreshDiagnostics, 0);
 
   return {
     get: () => view.state.doc.toString(),
     set,
+    setTarget,
     focus: () => view.focus(),
     insert,
     wrap,
@@ -481,15 +632,4 @@ function normalizeDiagnostics(items, length) {
     message: String(item.message || 'Problem'),
     source: String(item.source || 'pico8'),
   }));
-}
-
-function wordAt(state, position) {
-  const line = state.doc.lineAt(position);
-  const text = state.sliceDoc(line.from, line.to);
-  const offset = position - line.from;
-  let start = offset;
-  let end = offset;
-  while (start > 0 && /[\w_]/.test(text[start - 1])) start--;
-  while (end < text.length && /[\w_]/.test(text[end])) end++;
-  return text.slice(start, end);
 }

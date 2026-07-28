@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <meta name="color-scheme" content="dark">
-  <title>Pocket-8 editor surface</title>
+  <title>Pixtridge editor surface</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -13,193 +13,255 @@
       <div id="code" aria-label="Lua source editor"></div>
     </section>
 
-    <section class="tool resource-tool" data-tool="sprite" aria-label="Sprite editor">
-      <div class="resource-header sprite-header">
-        <div class="segmented-control surface-switch" role="tablist" aria-label="Sprite editing surface">
-          <button id="sprite-surface-sprite" class="active" type="button" role="tab" aria-selected="true">Sprite</button>
-          <button id="sprite-surface-flags" type="button" role="tab" aria-selected="false">Flags</button>
-          <button id="sprite-surface-label" type="button" role="tab" aria-selected="false">Label</button>
-        </div>
-        <div id="sprite-id-controls" class="sprite-id-controls">
-          <div class="stepper"><button id="sprite-prev" aria-label="Previous sprite">‹</button><strong id="sprite-id-label">Sprite 1</strong><button id="sprite-next" aria-label="Next sprite">›</button></div>
-          <label class="select-field"><span>Bank</span><select id="sprite-bank" aria-label="Sprite bank"></select></label>
-        </div>
-      </div>
+    <section class="tool resource-tool sprite-tool" data-tool="sprite" aria-label="Sprite editor">
+      <div id="sprite-editor-scroll" class="sprite-editor-scroll">
+        <div id="sprite-picker" class="sprite-only-controls" aria-label="Sprite selector"></div>
 
-      <div id="sprite-slot-controls" class="sprite-only-controls sprite-slot-controls">
-        <div class="panel-label">Sprite slots</div>
-        <div id="sprite-slots" class="slot-grid" aria-label="Sprite slots"></div>
-      </div>
-
-      <div class="sprite-quick-controls">
-        <div class="panel-label">Palette</div>
-        <div id="palette" aria-label="PICO-8 palette"></div>
-        <div id="label-palette" class="hidden" aria-label="Label palette"></div>
-        <div class="panel-label">Brush size</div>
-        <div id="sprite-brush-size" class="segmented-control brush-sizes" role="group" aria-label="Brush size">
-          <button class="active" type="button" data-brush-size="1" aria-pressed="true">1</button>
-          <button type="button" data-brush-size="2" aria-pressed="false">2</button>
-          <button type="button" data-brush-size="3" aria-pressed="false">3</button>
-          <button type="button" data-brush-size="4" aria-pressed="false">4</button>
-        </div>
-        <div id="label-zoom-controls" class="hidden">
-          <div class="panel-label">Label zoom</div>
-          <div class="segmented-control label-zoom" role="group" aria-label="Label zoom">
-            <button class="active" type="button" data-label-zoom="fit" aria-pressed="true">Fit</button>
-            <button type="button" data-label-zoom="4" aria-pressed="false">4×</button>
-            <button type="button" data-label-zoom="8" aria-pressed="false">8×</button>
+        <div class="sprite-quick-controls">
+          <div id="visual-profile-controls" class="visual-profile-controls sprite-only-controls">
+            <label><span>Resource bank</span><select id="visual-bank"></select></label>
+            <label><span>Sheet</span><select id="visual-sheet"></select></label>
+            <label><span>Video palette</span><select id="visual-palette"></select></label>
+            <label id="visual-color-editor" class="visual-color-editor hidden"><span>Edit selected color</span><input id="visual-color" type="color" value="#000000"></label>
+          </div>
+          <div class="sprite-control-group horizontal-choice-group sprite-palette-control">
+            <div class="horizontal-choice-heading"><span class="panel-label">Palette</span></div>
+            <div id="palette" class="horizontal-choice-strip" aria-label="PICO-8 palette"></div>
+            <div id="label-palette" class="horizontal-choice-strip hidden" aria-label="Label palette"></div>
           </div>
         </div>
-      </div>
 
-      <div class="panel-label">Tools</div>
-      <div id="sprite-tools" class="sprite-tool-grid" role="toolbar" aria-label="Sprite drawing tools">
-        <button class="active" type="button" data-sprite-tool="pen" aria-pressed="true">Pencil</button>
-        <button type="button" data-sprite-tool="eraser" aria-pressed="false">Erase</button>
-        <button type="button" data-sprite-tool="fill" aria-pressed="false">Fill</button>
-        <button type="button" data-sprite-tool="picker" aria-pressed="false">Pick</button>
-        <button type="button" data-sprite-tool="line" aria-pressed="false">Line</button>
-        <button type="button" data-sprite-tool="rect" aria-pressed="false">Rect</button>
-        <button type="button" data-sprite-tool="oval" aria-pressed="false">Oval</button>
-        <button type="button" data-sprite-tool="select" aria-pressed="false">Select</button>
-        <button type="button" data-sprite-tool="stamp" aria-pressed="false">Stamp</button>
-        <button type="button" data-sprite-tool="pan" aria-pressed="false">Pan</button>
-      </div>
+        <div id="sprite-tools" class="sprite-tools-row" aria-label="Sprite drawing tools"></div>
 
-      <div class="sprite-workspace">
-        <div class="sprite-stage">
-          <canvas id="sprite-canvas" width="128" height="128" aria-label="Sprite pixel grid"></canvas>
-          <canvas id="label-canvas" class="hidden" width="128" height="128" aria-label="Cartridge label canvas"></canvas>
-          <div id="sprite-canvas-status" class="canvas-status">8×8 · Sprite 001</div>
+        <div class="horizontal-choice-group horizontal-choice-panel sprite-actions-group">
+          <div class="horizontal-choice-heading"><span class="panel-label">Actions</span></div>
+          <div class="horizontal-choice-strip sprite-action-strip" role="toolbar" aria-label="Sprite edit actions">
+            <button id="sprite-undo" type="button"><i data-lucide="undo-2"></i>Undo</button><button id="sprite-redo" type="button"><i data-lucide="redo-2"></i>Redo</button>
+            <button id="sprite-clear" type="button"><i data-lucide="trash-2"></i>Clear</button><button id="sprite-flip-h" type="button"><i data-lucide="flip-horizontal-2"></i>Flip X</button>
+            <button id="sprite-flip-v" type="button"><i data-lucide="flip-vertical-2"></i>Flip Y</button>
+            <button id="sprite-surface-toggle" class="sprite-surface-toggle" type="button" aria-label="Edit cartridge label" aria-pressed="false"><i data-lucide="square"></i><span>Label</span></button>
+            <button id="sprite-grid" class="active" type="button" aria-pressed="true"><i data-lucide="grid-2-x-2"></i>Grid</button>
+            <label class="toggle"><input id="mirror" type="checkbox"><i data-lucide="repeat-2"></i>Mirror</label>
+            <div id="label-zoom-controls" class="sprite-control-group sprite-label-zoom-control hidden">
+              <div class="panel-label">Label zoom</div>
+              <div class="segmented-control sliding-segmented segments-3 label-zoom" role="group" aria-label="Label zoom" data-selected="0">
+                <button class="active" type="button" data-label-zoom="fit" aria-pressed="true">Fit</button>
+                <button type="button" data-label-zoom="4" aria-pressed="false">4×</button>
+                <button type="button" data-label-zoom="8" aria-pressed="false">8×</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sprite-workspace">
+          <div class="sprite-stage">
+            <canvas id="sprite-canvas" width="128" height="128" aria-label="Sprite pixel grid"></canvas>
+            <canvas id="label-canvas" class="hidden" width="128" height="128" aria-label="Cartridge label canvas"></canvas>
+            <div id="sprite-canvas-status" class="canvas-status">8×8 · Sprite 001</div>
+          </div>
+        </div>
+
+        <div id="sprite-flag-controls" class="sprite-only-controls sprite-flag-bar">
+          <span class="panel-label">Flags</span>
+          <div id="sprite-flags" class="sprite-flags" role="group" aria-label="Sprite flags"></div>
+          <strong id="flag-value">0x00</strong>
         </div>
       </div>
-
-      <div class="sprite-action-strip" role="toolbar" aria-label="Sprite edit actions">
-        <button id="sprite-undo" type="button">Undo</button><button id="sprite-redo" type="button">Redo</button>
-        <button id="sprite-clear" type="button">Clear</button><button id="sprite-flip-h" type="button">Flip X</button>
-        <button id="sprite-flip-v" type="button">Flip Y</button><button id="sprite-rotate" type="button">Rotate</button>
-        <button id="sprite-grid" class="active" type="button" aria-pressed="true">Grid</button>
-        <label class="toggle"><input id="mirror" type="checkbox"> Mirror</label>
-      </div>
-
-      <div id="sprite-flag-controls" class="sprite-only-controls sprite-flag-controls">
-        <div class="sprite-flag-header"><span class="panel-label">Flags</span><strong id="flag-value" class="value-pill">0x00</strong></div>
-        <div id="sprite-flags" class="sprite-flags" role="group" aria-label="Sprite flags"></div>
-      </div>
-      <div class="hint sprite-hint">Draw directly on the grid. Select copies an area; Stamp places it. Long-press a colour in your artwork with Pick to reuse it.</div>
     </section>
 
-    <section class="tool resource-tool" data-tool="map" aria-label="Map editor">
-      <div class="tool-row map-tool-row">
-        <label class="field">Tile <input id="tile-id" type="number" min="0" max="255" value="1"></label>
-        <select id="map-tool" aria-label="Map tool"><option value="draw">Draw</option><option value="fill">Fill</option><option value="pick">Pick</option></select>
-        <label class="field">View X <input id="map-x" type="number" min="0" max="112" value="0"></label>
-        <label class="field">View Y <input id="map-y" type="number" min="0" max="48" value="0"></label>
-        <button id="map-undo">Undo</button>
+    <section class="tool resource-tool map-editor-tool" data-tool="map" aria-label="Map editor">
+      <div class="visual-profile-controls map-profile-controls">
+        <label><span>Map bank</span><select id="map-bank"></select></label>
       </div>
-      <canvas id="map-canvas" width="128" height="128" aria-label="Map editor canvas"></canvas>
-      <div id="tile-picker" aria-label="Tile picker"></div>
-      <div class="warning">Map rows 32–63 share cartridge memory with the lower sprite graphics. Editing them can overwrite sprites.</div>
+      <div id="map-tools" class="map-tools-row" aria-label="Map drawing tools"></div>
+      <div id="map-actions" class="map-actions-row" aria-label="Map edit actions"></div>
+      <canvas id="map-canvas" width="128" height="128" aria-label="Map editor canvas. Draw with one finger; pan and zoom with two fingers."></canvas>
+      <div id="map-sprite-picker" class="map-sprite-picker" aria-label="Map sprite selector"></div>
+      <input id="tile-id" type="hidden" value="1">
+      <details class="map-memory-note">
+        <summary><i data-lucide="info"></i><span>Rows 32–63 share memory with Sprite Banks 2–3</span></summary>
+        <p>Editing the lower map or those sprite banks changes the same cartridge memory.</p>
+      </details>
     </section>
 
-    <section class="tool resource-tool" data-tool="sfx" aria-label="Sound effect editor">
+    <section class="tool resource-tool sfx-tool" data-tool="sfx" aria-label="Sound effect editor">
       <div class="resource-header sfx-header">
-        <div class="segmented-control sfx-view-switch" role="tablist" aria-label="SFX editor view">
+        <div class="segmented-control sliding-segmented segments-2 sfx-view-switch" role="tablist" aria-label="SFX editor view" data-selected="0">
           <button id="sfx-view-pitch" class="active" type="button" role="tab" aria-selected="true">Pitch</button>
           <button id="sfx-view-tracker" type="button" role="tab" aria-selected="false">Tracker</button>
         </div>
-        <div class="preview-actions"><button id="sfx-play" class="primary-action" type="button">▶ Play</button><button id="sfx-stop" type="button">■ Stop</button></div>
+        <div class="preview-actions"><button id="sfx-play" class="primary-action" type="button"><i data-lucide="play"></i>Play</button><button id="sfx-stop" type="button"><i data-lucide="square"></i>Stop</button></div>
       </div>
 
-      <div class="sfx-meta-grid" aria-label="SFX settings">
-        <div class="sfx-meta-control">
-          <span class="panel-label">SFX</span>
-          <div class="compact-stepper"><button id="sfx-prev" type="button" aria-label="Previous SFX">‹</button><select id="sfx-id" aria-label="SFX slot"></select><button id="sfx-next" type="button" aria-label="Next SFX">›</button></div>
-        </div>
-        <div class="sfx-meta-control">
-          <span class="panel-label">SPD</span>
-          <div class="compact-stepper"><button type="button" data-sfx-adjust="sfx-speed:-1" aria-label="Decrease speed">−</button><input id="sfx-speed" type="number" min="1" max="255" value="16" aria-label="SFX speed"><button type="button" data-sfx-adjust="sfx-speed:1" aria-label="Increase speed">+</button></div>
-        </div>
-        <div class="sfx-meta-control sfx-loop-control">
-          <span class="panel-label">LOOP</span>
-          <div class="loop-inputs">
-            <div class="loop-stepper"><button type="button" data-sfx-adjust="sfx-loop-start:-1" aria-label="Decrease loop start">−</button><input id="sfx-loop-start" type="number" min="0" max="31" value="0" aria-label="Loop start"><button type="button" data-sfx-adjust="sfx-loop-start:1" aria-label="Increase loop start">+</button></div>
-            <span>→</span>
-            <div class="loop-stepper"><button type="button" data-sfx-adjust="sfx-loop-end:-1" aria-label="Decrease loop end">−</button><input id="sfx-loop-end" type="number" min="0" max="31" value="0" aria-label="Loop end"><button type="button" data-sfx-adjust="sfx-loop-end:1" aria-label="Increase loop end">+</button></div>
+      <div class="sfx-editor-scroll">
+        <div class="sfx-meta-grid" aria-label="SFX settings">
+          <div id="sfx-slot-picker" class="sfx-meta-control" aria-label="SFX selector"></div>
+          <div class="sfx-meta-control pico-sfx-loop-control">
+            <button id="sfx-loop-trigger" class="sfx-meta-trigger" type="button" aria-haspopup="dialog" aria-controls="sfx-loop-menu" aria-expanded="false" data-sfx-menu="sfx-loop-menu">
+              <span class="sfx-meta-copy"><span class="panel-label">LOOP</span><strong id="sfx-loop-value">Off</strong></span><i data-lucide="chevron-down"></i>
+            </button>
+            <div id="sfx-loop-menu" class="sfx-popover sfx-loop-popover hidden" role="dialog" aria-label="Set SFX playback range">
+              <div class="sfx-popover-heading"><strong>Playback range</strong><span id="sfx-loop-description">All 32 steps once</span></div>
+              <div class="segmented-control sliding-segmented segments-3 sfx-loop-mode" role="radiogroup" aria-label="SFX playback range mode" data-selected="0">
+                <button class="active" type="button" role="radio" aria-checked="true" data-sfx-loop-mode="off">Off</button>
+                <button type="button" role="radio" aria-checked="false" data-sfx-loop-mode="loop">Loop</button>
+                <button type="button" role="radio" aria-checked="false" data-sfx-loop-mode="length">Length</button>
+              </div>
+              <div id="sfx-loop-ranges" class="sfx-loop-ranges hidden">
+                <label class="sfx-loop-bound"><span id="sfx-loop-start-label">Start</span><output id="sfx-loop-start-value">00</output><input id="sfx-loop-start" type="range" min="0" max="31" value="0" aria-label="Loop start step"></label>
+                <label id="sfx-loop-end-bound" class="sfx-loop-bound"><span>End</span><output id="sfx-loop-end-value">31</output><input id="sfx-loop-end" type="range" min="0" max="31" value="31" aria-label="Loop end step"></label>
+              </div>
+            </div>
+          </div>
+          <div class="sfx-meta-control sfx-speed-stepper" role="group" aria-label="SFX speed">
+            <button id="sfx-speed-decrease" type="button" aria-label="Decrease SFX speed"><i data-lucide="chevron-left"></i></button>
+            <label class="sfx-speed-input">
+              <span class="panel-label">SPEED</span>
+              <input id="sfx-speed" type="number" inputmode="numeric" enterkeyhint="done" min="1" max="255" value="16" aria-label="SFX speed">
+            </label>
+            <button id="sfx-speed-increase" type="button" aria-label="Increase SFX speed"><i data-lucide="chevron-right"></i></button>
           </div>
         </div>
-      </div>
 
-      <div class="sfx-sound-controls">
-        <div class="sfx-control-heading"><span class="panel-label">Waveform</span><strong id="sfx-waveform-label">Triangle</strong></div>
-        <div id="sfx-instruments" class="instrument-grid" role="toolbar" aria-label="Waveform instrument"></div>
-        <div class="sfx-control-heading"><span class="panel-label">Effect</span><strong id="sfx-effect-label">None</strong></div>
-        <div id="sfx-effects" class="effect-grid" role="toolbar" aria-label="Note effect"></div>
-      </div>
+        <div id="tic-sfx-controls" class="tic-sfx-controls hidden" aria-label="TIC-80 SFX settings">
+          <label><span>Base note</span><input id="tic-sfx-base-note" type="number" inputmode="numeric" min="0" max="95" value="48"></label>
+          <label><span>Pitch scale</span><select id="tic-sfx-pitch-scale"><option value="1">×1</option><option value="16">×16</option></select></label>
+          <label class="toggle"><input id="tic-sfx-stereo-left" type="checkbox" checked><span>Left</span></label>
+          <label class="toggle"><input id="tic-sfx-stereo-right" type="checkbox" checked><span>Right</span></label>
+          <label class="toggle"><input id="tic-sfx-reverse" type="checkbox"><span>Reverse chord</span></label>
+          <label><span>Loop lane</span><select id="tic-sfx-loop-lane"><option value="waveform">Waveform</option><option value="volume">Volume</option><option value="chord">Chord</option><option value="finePitch">Fine pitch</option></select></label>
+          <label><span>Loop start</span><input id="tic-sfx-loop-start" type="number" inputmode="numeric" min="0" max="15" value="0"></label>
+          <label><span>Loop length</span><input id="tic-sfx-loop-length" type="number" inputmode="numeric" min="0" max="15" value="0"></label>
+        </div>
+        <div id="tic-waveform-editor" class="tic-waveform-editor hidden">
+          <div class="sfx-chart-heading"><strong>WAVEFORM</strong><span>Draw 32 samples at 0–15</span></div>
+          <canvas id="tic-waveform-canvas" width="640" height="128" aria-label="Edit the selected TIC-80 waveform's 32 samples"></canvas>
+        </div>
 
-      <div id="sfx-pitch-workspace" class="sfx-pitch-workspace">
-        <div class="sfx-chart-heading"><strong>PITCH</strong><span id="sfx-step-summary">Step 00 · C0 · Vol 0</span></div>
-        <div class="sfx-timeline-tools">
-          <div class="segmented-control sfx-zoom-switch" role="group" aria-label="Timeline zoom"><button id="sfx-zoom-fit" class="active" type="button" aria-pressed="true">Fit</button><button id="sfx-zoom-2x" type="button" aria-pressed="false">Edit 2×</button></div>
-          <div class="sfx-history-actions"><button id="sfx-undo" type="button">Undo</button><button id="sfx-redo" type="button">Redo</button></div>
+        <div id="sfx-pitch-workspace" class="sfx-pitch-workspace">
+          <div class="sfx-sound-controls" aria-label="Pitch drawing sound">
+            <div id="pico-sfx-effect-control" class="sfx-choice-group">
+              <div class="sfx-choice-heading"><span class="panel-label">Waveform</span><strong id="sfx-waveform-label">Triangle</strong></div>
+              <div id="sfx-instruments" class="horizontal-choice-strip instrument-grid" role="toolbar" aria-label="Waveform quick selection"></div>
+            </div>
+            <div class="sfx-choice-group">
+              <div class="sfx-choice-heading"><span class="panel-label">Effect</span><strong id="sfx-effect-label">None</strong></div>
+              <div id="sfx-effects" class="horizontal-choice-strip effect-grid" role="toolbar" aria-label="Effect quick selection"></div>
+            </div>
+          </div>
+          <div class="sfx-chart-heading"><strong>PITCH</strong><span id="sfx-step-summary">Step 00 · C0 · Vol 0</span></div>
+          <div class="sfx-timeline-tools">
+            <div class="sfx-edit-actions" role="toolbar" aria-label="SFX edit actions">
+              <button id="sfx-undo" type="button"><i data-lucide="undo-2"></i>Undo</button>
+              <button id="sfx-redo" type="button"><i data-lucide="redo-2"></i>Redo</button>
+              <button id="sfx-erase" type="button" aria-pressed="false"><i data-lucide="eraser"></i>Erase</button>
+              <button id="sfx-apply-all" type="button" data-pending="false" aria-label="Apply selected waveform and effect to all audible steps"><i data-lucide="wand-sparkles"></i>Apply all</button>
+            </div>
+          </div>
+          <div id="sfx-timeline-scroll" class="sfx-timeline-scroll">
+            <canvas id="sfx-pitch-canvas" width="640" height="360" aria-label="Draw pitch across 32 SFX notes"></canvas>
+            <div class="sfx-chart-heading"><strong>VOLUME</strong><span id="sfx-volume-range-label">Draw 0–7 per step</span></div>
+            <canvas id="sfx-volume-canvas" width="640" height="128" aria-label="Draw volume across 32 SFX notes"></canvas>
+          </div>
         </div>
-        <div id="sfx-timeline-scroll" class="sfx-timeline-scroll">
-          <canvas id="sfx-pitch-canvas" width="640" height="360" aria-label="Draw pitch across 32 SFX notes"></canvas>
-          <div class="sfx-chart-heading"><strong>VOLUME</strong><span>Draw 0–7 per step</span></div>
-          <canvas id="sfx-volume-canvas" width="640" height="128" aria-label="Draw volume across 32 SFX notes"></canvas>
-        </div>
-        <div class="sfx-note-actions" role="toolbar" aria-label="Selected SFX note actions">
-          <button id="sfx-mute-step" type="button">Mute step</button>
-          <button id="sfx-apply-all" type="button">Apply sound to audible steps</button>
-        </div>
-      </div>
 
-      <div id="sfx-tracker-workspace" class="sfx-tracker-workspace hidden">
-        <div class="sfx-tracker-head" aria-hidden="true"><span>#</span><span>Pitch</span><span>Wave</span><span>Vol</span><span>FX</span></div>
-        <div id="sfx-tracker-rows" class="sfx-tracker-rows" aria-label="32 note SFX tracker"></div>
+        <div id="sfx-tracker-workspace" class="sfx-tracker-workspace hidden">
+          <div class="sfx-tracker-preview" aria-label="Read-only pitch and volume preview">
+            <div class="sfx-chart-heading"><strong>PITCH + VOLUME</strong><span>Preview</span></div>
+            <canvas id="sfx-tracker-pitch-canvas" width="640" height="176" aria-label="Read-only pitch preview across 32 SFX steps"></canvas>
+            <canvas id="sfx-tracker-volume-canvas" width="640" height="72" aria-label="Read-only volume preview across 32 SFX steps"></canvas>
+          </div>
+          <div class="sfx-tracker-table">
+            <div id="sfx-tracker-head" class="sfx-tracker-head" aria-hidden="true"><span>#</span><span>Pitch</span><span>Wave</span><span>Vol</span><span>FX</span></div>
+            <div id="sfx-tracker-rows" class="sfx-tracker-rows" aria-label="32 note SFX tracker"></div>
+          </div>
+        </div>
+
       </div>
-      <div id="sfx-view-hint" class="hint">Pitch mode matches PICO-8’s drawing workflow: drag directly over the 32-step Pitch and Volume lanes. Waveform and effect apply to the selected step and become the brush for newly drawn notes; Tracker remains available for precise edits.</div>
     </section>
 
     <section class="tool resource-tool music-tool" data-tool="music" aria-label="Music editor">
       <div class="resource-header music-header">
-        <div class="music-title"><span class="panel-label">MUSIC</span><strong id="music-pattern-title">Pattern 00</strong></div>
+        <div id="music-pattern-picker" class="music-pattern-picker pico-music-ui"></div>
         <div class="preview-actions music-transport" role="toolbar" aria-label="Music preview">
-          <button id="music-play" class="primary-action" type="button">▶ Pattern</button>
-          <button id="music-play-flow" type="button">▶ From here</button>
-          <button id="music-stop" type="button">■ Stop</button>
+          <select id="music-preview-scope" aria-label="Music playback range">
+            <option value="pattern">Current pattern</option>
+            <option value="flow">Song from here</option>
+          </select>
+          <button id="music-preview-toggle" class="primary-action" type="button" aria-pressed="false"><span id="music-preview-icon"><i data-lucide="play"></i></span><span class="music-preview-label">Play</span></button>
         </div>
       </div>
 
-      <div class="music-pattern-panel">
-        <div class="music-pattern-heading">
-          <strong>PATTERN</strong>
-          <div class="music-pattern-stepper">
-            <button id="music-pattern-prev" type="button" aria-label="Previous pattern">‹</button>
-            <select id="music-pattern" aria-label="Music pattern"></select>
-            <button id="music-pattern-next" type="button" aria-label="Next pattern">›</button>
+      <div class="music-pattern-panel pico-music-ui">
+        <div id="music-pattern-strip" class="horizontal-choice-strip music-pattern-strip" role="listbox" aria-label="64 music patterns"></div>
+        <section id="music-pattern-flow-menu" class="music-pattern-flow-menu hidden" aria-labelledby="music-pattern-flow-title">
+          <header>
+            <span><strong id="music-pattern-flow-title">Pattern 00</strong><small>Playback flow</small></span>
+            <button id="music-pattern-flow-close" type="button" aria-label="Close playback flow options"><span aria-hidden="true">×</span></button>
+          </header>
+          <div class="music-pattern-flow-options" role="group" aria-label="Playback flow role">
+            <button id="music-pattern-flow-start" type="button" aria-pressed="false"><i data-lucide="corner-down-right"></i><strong>Loop Start</strong></button>
+            <button id="music-pattern-flow-end" type="button" aria-pressed="false"><i data-lucide="undo-2"></i><strong>Loop End</strong></button>
+            <button id="music-pattern-flow-stop" type="button" aria-pressed="false"><i data-lucide="square"></i><strong>Song End</strong></button>
           </div>
+        </section>
+      </div>
+
+      <div class="music-actions pico-music-ui" role="toolbar" aria-label="Music pattern edit actions">
+        <button id="music-undo" type="button"><i data-lucide="undo-2"></i>Undo</button><button id="music-redo" type="button"><i data-lucide="redo-2"></i>Redo</button>
+        <button id="music-copy" type="button"><i data-lucide="copy"></i>Copy</button><button id="music-paste" type="button"><i data-lucide="clipboard-paste"></i>Paste</button>
+        <button id="music-clear" type="button"><i data-lucide="trash-2"></i>Clear</button>
+      </div>
+      <div id="music-status" class="hint music-hint pico-music-ui">Four SFX channels play together. Pattern flow uses Loop start, Loop back and Stop.</div>
+      <div id="music-channels" class="music-channels pico-music-ui" aria-label="Four music channels"></div>
+
+      <div id="tic-music-editor" class="tic-music-editor hidden">
+        <div class="tic-music-config">
+          <label><span>Track</span><select id="tic-music-track"></select></label>
+          <label><span>Tempo</span><input id="tic-music-tempo" type="number" inputmode="numeric" min="1" max="255" value="150"></label>
+          <label><span>Speed</span><input id="tic-music-speed" type="number" inputmode="numeric" min="1" max="31" value="6"></label>
+          <label><span>Rows</span><input id="tic-music-rows" type="number" inputmode="numeric" min="1" max="64" value="64"></label>
+          <label><span>Pattern</span><select id="tic-music-pattern"></select></label>
+          <button id="tic-music-undo" type="button"><i data-lucide="undo-2"></i>Undo</button>
+          <button id="tic-music-redo" type="button"><i data-lucide="redo-2"></i>Redo</button>
         </div>
-        <div id="music-pattern-strip" class="music-pattern-strip" role="listbox" aria-label="64 music patterns"></div>
+        <div id="tic-music-frames" class="tic-music-frames" role="listbox" aria-label="16 track frames"></div>
+        <div id="tic-music-frame-channels" class="tic-music-frame-channels" aria-label="Current frame pattern sources"></div>
+        <div class="tic-tracker-table">
+          <div class="tic-tracker-head" aria-hidden="true"><span>Row</span><span>Note</span><span>SFX</span><span>Command</span><span>P1</span><span>P2</span></div>
+          <div id="tic-music-tracker-rows" class="tic-music-rows"></div>
+        </div>
       </div>
-
-      <div id="music-flags" class="music-flow-controls" role="group" aria-label="Pattern flow controls"></div>
-      <div id="music-channels" class="music-channels" aria-label="Four music channels"></div>
-
-      <div class="music-actions" role="toolbar" aria-label="Music pattern edit actions">
-        <button id="music-undo" type="button">Undo</button><button id="music-redo" type="button">Redo</button>
-        <button id="music-copy" type="button">Copy</button><button id="music-paste" type="button">Paste</button>
-        <button id="music-clear" type="button">Clear</button>
-      </div>
-      <div id="music-status" class="hint music-hint">Four SFX channels play together. Pattern flow uses Loop start, Loop back and Stop.</div>
     </section>
 
   </main>
+  <div id="tracker-choice-layer" class="tracker-choice-layer hidden" aria-hidden="true">
+    <section class="tracker-choice-sheet" role="dialog" aria-modal="true" aria-labelledby="tracker-choice-title" aria-describedby="tracker-choice-caption">
+      <header class="tracker-choice-header">
+        <div>
+          <h2 id="tracker-choice-title">Choose value</h2>
+          <p id="tracker-choice-caption"></p>
+        </div>
+        <button id="tracker-choice-close" class="icon-only tracker-choice-close" type="button" aria-label="Close selector"><span aria-hidden="true">×</span></button>
+      </header>
+      <div id="tracker-choice-body" class="tracker-choice-body"></div>
+    </section>
+  </div>
   <div id="editor-announcer" class="sr-only" aria-live="polite"></div>
-  <script src="cart-core.js"></script>
+<script src="visual-ir.js"></script>
+<script src="sprite-editor-core.js"></script>
+<script src="map-editor-core.js"></script>
+<script src="palette-editor-core.js"></script>
+<script src="artwork-editor-core.js"></script>
+  <script src="audio-ir.js"></script>
+  <script src="tic-audio-scheduler-core.js"></script>
   <script src="sfx-editor-core.js"></script>
   <script src="music-editor-core.js"></script>
   <script src="codemirror.js"></script>
+  <script src="sprite-bank-picker.js"></script>
+  <script src="sfx-slot-picker.js"></script>
+  <script src="tool-strip.js"></script>
+  <script src="grid-canvas.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

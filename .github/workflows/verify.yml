@@ -1,0 +1,39 @@
+name: verify
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK and NDK
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
+      - name: Verify public-source provenance
+        run: sh tools/verify-public-source.sh
+      - name: Build and test editor
+        run: |
+          npm ci
+          npm run build:editor
+          npm run test:editor
+      - name: Build patched FAKE-08 tests
+        run: make -C third_party/fake08/test
+      - name: Run patched FAKE-08 tests
+        working-directory: third_party/fake08/test
+        run: ./testrunner.a
+      - name: Test and build Android release
+        run: ./gradlew --no-daemon testDebugUnitTest lint bundleRelease

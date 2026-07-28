@@ -1,7 +1,7 @@
 pico-8 cartridge // http://www.pico-8.com
 version 42
 __lua__
-cartdata("pocket8_html_test")
+cartdata("pixtridge_html_test")
 local saved=dget(0)
 dset(0,saved+1)
 

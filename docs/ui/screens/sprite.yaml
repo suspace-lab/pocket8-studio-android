@@ -1,0 +1,26 @@
+schema: 1
+screen: sprite
+title: Sprite editor
+capture:
+  target: sprite
+  ready_marker: Sprite editor, selected
+  settle_ms: 700
+structure: [top_app_bar, mode_tabs, bank_selector, bank_sprite_strip, bank_expand, palette_strip, tools_strip, actions_strip, pixel_grid, sprite_flags]
+layout:
+  bank_row:
+    component: SpriteBankPicker
+    shared_with: map_editor
+    bank_selector: { label: hidden, content: "Bank 0", width: content_fit }
+    sprite_strip: { thumbnails: 64, item_shape: square, scroll: horizontal, idle: single_gray_outline, selected: single_white_outline }
+    expand_button: { alignment: trailing, opens: full_bank_grid }
+  horizontal_choice_groups:
+    palette: { label_position: above, items_position: below }
+    tools: { label_position: above, items_position: below }
+    actions: { label_position: above, items_position: below }
+acceptance:
+  - { id: sprite.marker, type: accessibility_exists, value: Sprite editor, selected }
+  - { id: sprite.mode_touch_targets, type: minimum_touch_target, minimum_dp: 44 }
+  - { id: sprite.editor_visible, type: screenshot_present }
+  - { id: sprite.bank_label_removed, type: visual_review, value: No separate label before the Bank selector }
+  - { id: sprite.bank_strip_visible, type: accessibility_exists, value: Sprites in current bank }
+  - { id: sprite.horizontal_choice_layout, type: visual_review }

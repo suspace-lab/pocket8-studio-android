@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:pixtridge:visual:artwork:1",
+  "title": "Pixtridge Artwork IR v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["$schema", "format", "version", "profile", "items"],
+  "properties": {
+    "$schema": {"const": "urn:pixtridge:visual:artwork:1"},
+    "format": {"const": "pixtridge.artwork"},
+    "version": {"const": 1},
+    "profile": {"$ref": "#/$defs/profile"},
+    "items": {"type": "array", "items": {"$ref": "#/$defs/item"}},
+    "extensions": {"$ref": "#/$defs/extensions"}
+  },
+  "$defs": {
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "version": {"type": "string", "minLength": 1}
+      }
+    },
+    "extensions": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[a-z][a-z0-9.-]*$"}
+    },
+    "paletteRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bank", "id"],
+      "properties": {
+        "bank": {"type": "integer", "minimum": 0, "maximum": 7},
+        "id": {"type": "string", "minLength": 1}
+      }
+    },
+    "raster": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["encoding", "width", "height", "rows"],
+      "properties": {
+        "encoding": {"const": "base64-u8-rows"},
+        "width": {"type": "integer", "minimum": 1, "maximum": 4096},
+        "height": {"type": "integer", "minimum": 1, "maximum": 4096},
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$"
+          }
+        }
+      }
+    },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "role", "raster", "palette"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "role": {"type": "string", "minLength": 1},
+        "raster": {"$ref": "#/$defs/raster"},
+        "palette": {"$ref": "#/$defs/paletteRef"},
+        "extensions": {"$ref": "#/$defs/extensions"}
+      }
+    }
+  }
+}
