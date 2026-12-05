@@ -25,6 +25,18 @@ assert.deepEqual(SfxEditor.playbackRange(4,12),{mode:'loop',start:4,end:12,count
 assert.deepEqual(SfxEditor.playbackRange(9,0),{mode:'length',start:0,end:8,count:9});
 assert.equal(SfxEditor.playbackRange(0,0),null);
 assert.deepEqual(
+  SfxEditor.pitchWindow([
+    {pitch:48,volume:7},
+    {pitch:60,volume:7},
+    {pitch:0,volume:0},
+  ],2),
+  {min:45,max:63},
+);
+assert.deepEqual(
+  SfxEditor.pitchWindow([{pitch:84,volume:0}],0),
+  {min:0,max:95},
+);
+assert.deepEqual(
   SfxEditor.interpolatePoints({x:28,pitch:72},{x:29,pitch:95},'pitch',0,95,29),
   [{x:28,pitch:72},{x:29,pitch:95}],
 );

@@ -15,7 +15,7 @@
 
     <section class="tool resource-tool sprite-tool" data-tool="sprite" aria-label="Sprite editor">
       <div id="sprite-editor-scroll" class="sprite-editor-scroll">
-        <div id="sprite-picker" class="sprite-only-controls" aria-label="Sprite selector"></div>
+        <div id="sprite-picker" aria-label="Sprite or label selector"></div>
 
         <div class="sprite-quick-controls">
           <div id="visual-profile-controls" class="visual-profile-controls sprite-only-controls">
@@ -39,7 +39,6 @@
             <button id="sprite-undo" type="button"><i data-lucide="undo-2"></i>Undo</button><button id="sprite-redo" type="button"><i data-lucide="redo-2"></i>Redo</button>
             <button id="sprite-clear" type="button"><i data-lucide="trash-2"></i>Clear</button><button id="sprite-flip-h" type="button"><i data-lucide="flip-horizontal-2"></i>Flip X</button>
             <button id="sprite-flip-v" type="button"><i data-lucide="flip-vertical-2"></i>Flip Y</button>
-            <button id="sprite-surface-toggle" class="sprite-surface-toggle" type="button" aria-label="Edit cartridge label" aria-pressed="false"><i data-lucide="square"></i><span>Label</span></button>
             <button id="sprite-grid" class="active" type="button" aria-pressed="true"><i data-lucide="grid-2-x-2"></i>Grid</button>
             <label class="toggle"><input id="mirror" type="checkbox"><i data-lucide="repeat-2"></i>Mirror</label>
             <div id="label-zoom-controls" class="sprite-control-group sprite-label-zoom-control hidden">
@@ -95,6 +94,7 @@
 
       <div class="sfx-editor-scroll">
         <div class="sfx-meta-grid" aria-label="SFX settings">
+          <label id="sfx-bank-control" class="sfx-meta-control hidden"><span class="panel-label">BANK</span><select id="sfx-bank"></select></label>
           <div id="sfx-slot-picker" class="sfx-meta-control" aria-label="SFX selector"></div>
           <div class="sfx-meta-control pico-sfx-loop-control">
             <button id="sfx-loop-trigger" class="sfx-meta-trigger" type="button" aria-haspopup="dialog" aria-controls="sfx-loop-menu" aria-expanded="false" data-sfx-menu="sfx-loop-menu">
@@ -183,6 +183,10 @@
     <section class="tool resource-tool music-tool" data-tool="music" aria-label="Music editor">
       <div class="resource-header music-header">
         <div id="music-pattern-picker" class="music-pattern-picker pico-music-ui"></div>
+        <div class="music-resource-controls">
+          <label id="music-bank-control" class="music-sequence-control hidden"><span>Bank</span><select id="music-bank"></select></label>
+          <label id="music-sequence-control" class="music-sequence-control hidden"><span>Track</span><select id="music-sequence"></select></label>
+        </div>
         <div class="preview-actions music-transport" role="toolbar" aria-label="Music preview">
           <select id="music-preview-scope" aria-label="Music playback range">
             <option value="pattern">Current pattern</option>

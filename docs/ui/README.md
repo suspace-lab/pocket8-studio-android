@@ -30,3 +30,22 @@ Valid values are `projects`, `code`, `sprite`, `map`, `sfx`, `music`, and `playe
 - Give every acceptance rule a stable ID.
 - Record dynamic states explicitly rather than relying on whatever data happens to be on the device.
 - Full-screen goldens are captured on a real emulator. Component-level tests may use host rendering later, but they do not replace device captures for the WebView editors or player.
+
+## Icon alignment contract
+
+- **ICON-ALIGN-001 — Pure icon controls:** An interactive control containing only an
+  icon must use `IdeTheme.centeredIconView()`, which places a fixed-size `ImageView`
+  inside a `FrameLayout` with `Gravity.CENTER`. Do not represent a pure icon control
+  with an empty `TextView` and a compound drawable; compound drawables participate in
+  font-line layout and are reserved for controls that actually contain text.
+- **ICON-ALIGN-002 — Geometry:** The clickable container owns the touch target
+  (normally at least 44dp). The `ImageView` owns the explicit icon size. Borders,
+  dividers, badges, and sibling views must not be included in the icon's centering
+  calculation.
+- **ICON-ALIGN-003 — Assets:** Vector viewport whitespace must be symmetric and the
+  visible path should be centered in that viewport. An optical offset is allowed only
+  when geometric centering still looks wrong; document the offset beside the asset or
+  component instead of hiding it in shared padding.
+- **ICON-ALIGN-004 — Verification:** Instrumentation tests compare the icon center
+  with its clickable container center and allow at most one physical pixel for density
+  rounding. Device screenshots remain required to judge optical centering.

@@ -123,6 +123,9 @@ canvas {
 .sprite-only-controls { display: grid; gap: var(--space-2); }
 .sprite-picker { position: relative; z-index: 5; flex: none; min-width: 0; min-height: 48px; }
 .sprite-picker-bar { display: grid; grid-template-columns: 96px minmax(0, 1fr) 44px; align-items: center; gap: var(--space-1); min-width: 0; }
+.sprite-picker.label-selected .sprite-picker-bar { grid-template-columns: 96px; }
+.sprite-picker.label-selected .sprite-picker-strip,
+.sprite-picker.label-selected .sprite-picker-toggle { display: none; }
 .sprite-picker-bank-field { position: relative; display: block; width: 96px; min-width: 0; }
 .sprite-picker-bank { width: 100%; min-width: 0; min-height: 44px; padding-inline: 12px 40px; appearance: none; -webkit-appearance: none; font-variant-numeric: tabular-nums; }
 .sprite-picker-bank-field > .lucide { position: absolute; top: 50%; right: 14px; width: 16px; height: 16px; color: var(--text-secondary); pointer-events: none; transform: translateY(-50%); }
@@ -147,9 +150,6 @@ canvas {
 .sprite-control-group { display: grid; grid-template-rows: 14px 44px; flex: none; gap: 2px; min-width: 0; }
 .sprite-palette-control { flex: 1 1 100%; width: 100%; }
 .sprite-label-zoom-control { flex-basis: 160px; }
-.sprite-surface-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 0 0 82px; min-width: 82px; min-height: 44px; padding: 6px; color: var(--text-secondary); font-size: 12px; }
-.sprite-surface-toggle[aria-pressed="true"] { background: var(--accent-soft); color: var(--text-primary); box-shadow: inset 0 0 0 1px var(--accent-primary); }
-.sprite-surface-toggle .lucide { width: 19px; height: 19px; }
 #palette, #label-palette { height: 44px; padding-block: 0; }
 #palette button, #label-palette button { flex: 0 0 44px; width: 44px; min-width: 44px; min-height: 44px; padding: 0; border: 2px solid var(--choice-border-idle); box-shadow: none; scroll-snap-align: start; }
 #palette button.active, #label-palette button.active { border-color: var(--choice-border-selected); box-shadow: none; transform: none; }
@@ -205,10 +205,13 @@ canvas {
 .note-row:nth-child(even) { background: rgba(255,255,255,.025); }
 .note-row input { width: 100%; min-height: 44px; padding: 5px 7px; }
 .music-tool { gap: var(--space-2); }
-.music-header { position: relative; z-index: 30; display: grid; grid-template-columns: minmax(96px, .9fr) minmax(0, 2.1fr); align-items: stretch; gap: var(--space-1); padding-bottom: var(--space-2); border-bottom: 1px solid var(--border-subtle); background: var(--background-editor); }
+.music-header { position: relative; z-index: 30; display: grid; grid-template-columns: minmax(96px, .8fr) minmax(88px, 1fr) minmax(0, 2.1fr); align-items: stretch; gap: var(--space-1); padding-bottom: var(--space-2); border-bottom: 1px solid var(--border-subtle); background: var(--background-editor); }
 .music-pattern-picker { position: relative; min-width: 0; }
 .music-pattern-picker .sfx-meta-trigger { min-height: 48px; }
 .music-pattern-picker .sfx-popover { left: 0; }
+.music-resource-controls { display: flex; gap: var(--space-1); min-width: 0; }
+.music-sequence-control { display: grid; flex: 1 1 88px; gap: 2px; min-width: 0; color: var(--text-muted); font-size: 10px; }
+.music-sequence-control select { width: 100%; min-width: 0; min-height: 48px; padding: 5px 7px; }
 .preview-actions.music-transport { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(72px, 1fr); flex-wrap: nowrap; gap: var(--space-1); min-width: 0; }
 .preview-actions.music-transport select, .preview-actions.music-transport button { min-width: 0; min-height: 48px; padding-inline: 7px; gap: 4px; font-size: 11px; white-space: nowrap; }
 .music-transport select { width: 100%; text-overflow: ellipsis; }
@@ -314,6 +317,9 @@ canvas {
   padding: 1px;
   overflow: visible;
 }
+.sfx-meta-grid.multi-bank { grid-template-columns: repeat(2, minmax(0, .8fr)) minmax(0, .9fr) minmax(0, 1.3fr); }
+.sfx-meta-grid #sfx-bank-control { display: grid; grid-template-rows: 14px 40px; gap: 0; color: var(--text-muted); font-size: 10px; }
+.sfx-meta-grid #sfx-bank-control select { width: 100%; min-width: 0; min-height: 40px; padding: 5px 7px; }
 .sfx-meta-control { position: relative; min-width: 0; }
 .sfx-meta-trigger {
   display: grid;

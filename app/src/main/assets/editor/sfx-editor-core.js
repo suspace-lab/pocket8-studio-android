@@ -41,6 +41,16 @@
     return next;
   }
 
+  function pitchWindow(notes,excludedStep=-1,pitchMax=95,span=15){
+    const audible=(notes||[]).filter((note,index)=>index!==excludedStep&&Number(note?.volume)>0);
+    if(!audible.length)return{min:0,max:pitchMax};
+    const pitches=audible.map(note=>clamp(note.pitch|0,0,pitchMax));
+    return{
+      min:Math.max(0,Math.max(...pitches)-span),
+      max:Math.min(pitchMax,Math.min(...pitches)+span),
+    };
+  }
+
   function playbackRange(loopStart,loopEnd,tickCount=32){
     const last=Math.max(0,tickCount-1),start=clamp(loopStart|0,0,last),end=clamp(loopEnd|0,0,last);
     if(start<end)return{mode:'loop',start,end,count:end-start+1};
@@ -48,5 +58,5 @@
     return null;
   }
 
-  return{clamp,pitchName,interpolatePoints,patchNote,playbackRange};
+  return{clamp,pitchName,interpolatePoints,patchNote,pitchWindow,playbackRange};
 });

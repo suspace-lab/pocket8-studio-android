@@ -11,10 +11,14 @@ import android.graphics.PixelFormat;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.provider.Settings;
+import android.view.Gravity;
 import android.text.TextUtils;
 import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 final class IdeTheme {
@@ -96,6 +100,25 @@ final class IdeTheme {
         return new RippleDrawable(ColorStateList.valueOf(Color.argb(52, 255, 255, 255)), content, null);
     }
 
+    static RippleDrawable topRoundedTabRipple(Context context, int color, int strokeColor,
+                                              float radiusDp, boolean connectToContent) {
+        GradientDrawable border = topRounded(context, strokeColor, radiusDp);
+        GradientDrawable content = topRounded(context, color, Math.max(0, radiusDp - 1));
+        LayerDrawable layers = new LayerDrawable(new Drawable[]{border, content});
+        int stroke = dp(context, 1);
+        layers.setLayerInset(1, stroke, stroke, stroke, connectToContent ? 0 : stroke);
+        return new RippleDrawable(ColorStateList.valueOf(Color.argb(52, 255, 255, 255)),
+                layers, null);
+    }
+
+    static LayerDrawable bottomBorder(Context context, int color, int strokeColor) {
+        GradientDrawable border = shape(context, strokeColor, 0);
+        GradientDrawable content = shape(context, color, 0);
+        LayerDrawable layers = new LayerDrawable(new Drawable[]{border, content});
+        layers.setLayerInset(1, 0, 0, 0, dp(context, 1));
+        return layers;
+    }
+
     static void text(TextView view, float sp, int color, boolean medium) {
         view.setTextSize(sp);
         view.setTextColor(color);
@@ -124,10 +147,18 @@ final class IdeTheme {
         view.setCompoundDrawablePadding(dp(view.getContext(), gapDp));
     }
 
-    static void centeredIcon(TextView view, int resource, float sizeDp, int color) {
-        view.setText("");
-        view.setCompoundDrawables(icon(view.getContext(), resource, sizeDp, color), null, null, null);
-        view.setCompoundDrawablePadding(0);
+    static FrameLayout centeredIconView(Context context, int resource, float sizeDp,
+                                        int color) {
+        FrameLayout container = new FrameLayout(context);
+        ImageView image = new ImageView(context);
+        image.setImageDrawable(icon(context, resource, sizeDp, color));
+        image.setScaleType(ImageView.ScaleType.CENTER);
+        image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        int size = dp(context, sizeDp);
+        FrameLayout.LayoutParams imageParams = new FrameLayout.LayoutParams(size, size);
+        imageParams.gravity = Gravity.CENTER;
+        container.addView(image, imageParams);
+        return container;
     }
 
     static void minimumTouchTarget(View view) {

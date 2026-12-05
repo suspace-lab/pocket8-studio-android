@@ -24,8 +24,8 @@
   let currentVisualBank = 0, currentVisualSheet = 'shared', currentVisualPalette = 'display';
   let spriteView = {x:0,y:0,zoom:1}, mapView = {x:0,y:0,zoom:1}, spriteBoundaryOpacity = 0, mapBoundaryOpacity = 0, spriteCanvasController = null, mapCanvasController = null, mapEditGesture = null, mapSelection = null, mapClipboard = null;
   const surfaceSelections = {sprite:null,label:null}, surfaceClipboards = {sprite:null,label:null};
-  let currentSfx = null, selectedSfxInstrument = 0, selectedSfxEffect = 0, selectedSfxStep = 0, sfxView = 'pitch', sfxMetaMenuOpen = '', sfxLoopMode = 'off', sfxEraseActive = false, sfxSlotPicker = null, trackerChoiceContext = null, lastSfxPoint = null, lastSfxVolumePoint = null, sfxGestureBefore = null, ticWaveformGestureBefore = null, lastTicWaveformPoint = null, sfxUndo = [], sfxRedo = [], audioContext = null, previewNodes = [], previewState = null, previewAnimation = 0, previewScheduleTimer = 0, trackerPreviewStep = -1;
-  let currentMusicPattern = 0, musicUndo = [], musicRedo = [], musicClipboard = null, musicPatternPicker = null, musicSfxPickers = [], selectedMusicChannel = null, musicFlowPattern = null;
+  let currentSfx = null, selectedSfxInstrument = 0, selectedSfxEffect = 0, selectedSfxStep = 0, sfxView = 'pitch', sfxMetaMenuOpen = '', sfxLoopMode = 'off', sfxEraseActive = false, sfxSlotPicker = null, trackerChoiceContext = null, lastSfxPoint = null, lastSfxVolumePoint = null, sfxGestureBefore = null, sfxConstraintNoticeShown = false, ticWaveformGestureBefore = null, lastTicWaveformPoint = null, sfxUndo = [], sfxRedo = [], audioContext = null, previewNodes = [], previewState = null, previewAnimation = 0, previewScheduleTimer = 0, trackerPreviewStep = -1;
+  let currentAudioBank = 0, currentMusicPattern = 0, musicUndo = [], musicRedo = [], musicClipboard = null, musicPatternPicker = null, musicSfxPickers = [], selectedMusicChannel = null, musicFlowPattern = null;
   let currentTicTrack = 0, currentTicFrame = 0, currentTicPattern = 0, ticMusicBuilt = false;
   const cloneSections = value => JSON.parse(JSON.stringify(value||{}));
   const getResourceState = () => JSON.stringify(projectSections);
@@ -37,10 +37,14 @@
   const sfxVolumeMax = () => audioCapabilities().volumeMax||7;
   const sfxWaveformCount = () => audioCapabilities().waveformCount||8;
   const sfxCount = () => audioCapabilities().sfxCount||project?.capabilities?.sfxCount||64;
-  function readAudioSfx(state,id){return AudioIR.readSfx(sectionsFor(state),id);}
-  function writeAudioSfx(state,id,value){return AudioIR.writeSfx(sectionsFor(state),id,value);}
-  function readPicoMusic(state,id){return AudioIR.picoFrame(sectionsFor(state),id);}
-  function writePicoMusic(state,id,value){return AudioIR.writePicoFrame(sectionsFor(state),id,value);}
+  const musicFrameCount = () => audioCapabilities().musicFrames||64;
+  const musicSequenceCount = () => audioCapabilities().musicSequences||1;
+  const audioBankIds = () => (projectSections?.audio?.sfx?.banks||[]).map(bank=>bank.id);
+  const audioBankCount = () => Math.max(1,audioBankIds().length);
+  function readAudioSfx(state,id){return AudioIR.readSfx(sectionsFor(state),id,currentAudioBank);}
+  function writeAudioSfx(state,id,value){return AudioIR.writeSfx(sectionsFor(state),id,value,currentAudioBank);}
+  function readPicoMusic(state,id){return AudioIR.picoFrame(sectionsFor(state),id,currentAudioBank,currentTicTrack);}
+  function writePicoMusic(state,id,value){return AudioIR.writePicoFrame(sectionsFor(state),id,value,currentAudioBank,currentTicTrack);}
   function cleanProjectFileName(value,index){let name=String(value||'').trim().replace(/[\\/\x00-\x1f]+/g,'-').replace(/^[. ]+|[. ]+$/g,'').slice(0,80);if(!name)name=index?'file '+(index+1)+'.lua':'main.lua';if(name.lastIndexOf('.')<=0)name+='.lua';return name;}
   const isLuaFile=name=>String(name||'').toLowerCase().endsWith('.lua');
   function parseCodeTabs(lua){
@@ -71,6 +75,20 @@
     while(used.has(name.toLowerCase())){name=stem+' '+suffix+extension;suffix++;}
     codeTabs.push({name,code:isLuaFile(name)?'-- '+name+'\n':''});currentCodeTab=codeTabs.length-1;
     suppressCodeChange=true;codeEditor.set(codeTabs[currentCodeTab].code);suppressCodeChange=false;emitCodeTabs();scheduleSave();codeEditor.focus();
+  }
+  function deleteCodeTab(index,expectedName){
+    if(codeTabs.length<=1)return;
+    let removed=Math.max(0,Math.min(codeTabs.length-1,index|0));
+    if(expectedName&&codeTabs[removed].name!==expectedName){
+      removed=codeTabs.findIndex(tab=>tab.name===expectedName);
+      if(removed<0)return;
+    }
+    if(codeTabs[removed].name.toLowerCase()==='main.lua')return;
+    codeTabs.splice(removed,1);
+    if(removed<currentCodeTab)currentCodeTab--;
+    else if(currentCodeTab>=codeTabs.length)currentCodeTab=codeTabs.length-1;
+    suppressCodeChange=true;codeEditor.set(codeTabs[currentCodeTab].code);suppressCodeChange=false;
+    emitCodeTabs();scheduleSave();codeEditor.focus();
   }
   const setResourceState = (value, dirty=true, resetTabs=false, files=null) => {
     projectSections = cloneSections(sectionsFor(value));
@@ -112,7 +130,7 @@
     applyTargetCapabilities(next.capabilities);
     setResourceState(next.resources||{},false,true,next.files);
     visualUndo=[];visualRedo=[];surfaceSelections.sprite=null;surfaceSelections.label=null;mapSelection=null;surfaceClipboards.sprite=null;surfaceClipboards.label=null;mapClipboard=null;
-    sfxUndo=[];sfxRedo=[];musicUndo=[];musicRedo=[];currentSfx=null;currentTicTrack=0;currentTicFrame=0;currentTicPattern=0;
+    sfxUndo=[];sfxRedo=[];musicUndo=[];musicRedo=[];currentSfx=null;currentAudioBank=0;currentTicTrack=0;currentTicFrame=0;currentTicPattern=0;
     currentVisualBank=0;currentVisualSheet=next.target==='tic80'?'tiles':'shared';currentVisualPalette=next.target==='tic80'?'vbank0':'display';
     configureVisualEditor();
     configureAudioEditor();
@@ -158,8 +176,9 @@
     $('visual-palette').closest('label')?.classList.toggle('hidden',paletteIds.length<2);
     $('visual-color-editor')?.classList.toggle('hidden',project?.target!=='tic80');
     document.querySelector('.map-memory-note')?.classList.toggle('hidden',project?.target==='tic80');
-    $('sprite-surface-toggle')?.classList.toggle('hidden',!ArtworkCore.available(projectSections));
-    if(project?.target==='tic80'&&spriteSurface==='label')spriteSurface='sprite';
+    const labelAvailable=ArtworkCore.available(projectSections);
+    spritePicker?.setLabelAvailable(labelAvailable);
+    if(!labelAvailable&&spriteSurface==='label')setSpriteSurface('sprite');
   }
   function refreshVisualPalette(){
     if(!hasVisual(projectSections))return;
@@ -271,8 +290,7 @@
     $('sprite-canvas').classList.toggle('hidden',spriteSurface!=='sprite');$('label-canvas').classList.toggle('hidden',spriteSurface!=='label');
     $('palette').classList.toggle('hidden',spriteSurface!=='sprite');$('label-palette').classList.toggle('hidden',spriteSurface!=='label');
     document.querySelectorAll('.sprite-only-controls').forEach(control=>control.classList.toggle('hidden',spriteSurface!=='sprite'));$('label-zoom-controls').classList.toggle('hidden',spriteSurface!=='label');
-    const toggle=$('sprite-surface-toggle'),showSprite=spriteSurface==='label',label=document.createElement('span');
-    label.textContent=showSprite?'Sprite':'Label';toggle.setAttribute('aria-pressed',String(showSprite));toggle.setAttribute('aria-label',showSprite?'Return to sprite editor':'Edit cartridge label');toggle.replaceChildren(iconNode(showSprite?'grid-2-x-2':'square'),label);renderIcons(toggle);
+    spritePicker?.setLabelSelected(spriteSurface==='label');
     updateStampToolVisibility();
     drawSpriteSurface();
     ensureActiveSpriteToolVisible();
@@ -459,22 +477,52 @@
   const clamp=SfxEditor.clamp;
   function sfxSpeedBounds(){return isTicAudio()?{min:-4,max:3,defaultValue:0}:{min:1,max:255,defaultValue:16};}
   function sfxSpeedInputValue(){const value=Number($('sfx-speed').value),bounds=sfxSpeedBounds();return clamp(Number.isFinite(value)?value:bounds.defaultValue,bounds.min,bounds.max);}
+  function ticPitchBounds(step){return isTicAudio()?SfxEditor.pitchWindow(currentSfx?.notes||[],step,95,15):{min:0,max:sfxPitchMax()};}
+  function announceSfxConstraint(message){
+    $('editor-announcer').textContent=message;
+    if(!sfxConstraintNoticeShown){sfxConstraintNoticeShown=true;notify(message);}
+  }
+  function ticLoopBounds(start=0){
+    const last=sfxTickCount()-1;
+    return isTicAudio()?{startMax:Math.min(15,last),endMax:Math.min(last,clamp(start,0,15)+15)}:{startMax:last,endMax:last};
+  }
+  function approveTicLaneLoopOverride(){
+    if(!isTicAudio()||currentSfx?._native?.loopOverrideApproved)return true;
+    const hasNativeLoops=Object.values(currentSfx?.laneLoops||{}).some(Boolean);
+    if(!hasNativeLoops)return true;
+    const approved=window.confirm('This imported TIC-80 SFX has independent lane loops. Replace them with the shared Playback Loop?');
+    if(approved)currentSfx._native.loopOverrideApproved=true;
+    return approved;
+  }
   function configureAudioEditor(){
     const tic=isTicAudio(),ticks=audioCapabilities().tickCount||(tic?30:32),volumeMax=audioCapabilities().volumeMax||(tic?15:7);
-    $('tic-sfx-controls')?.classList.toggle('hidden',!tic);
-    $('tic-waveform-editor')?.classList.toggle('hidden',!tic);
-    document.querySelector('.pico-sfx-loop-control')?.classList.toggle('hidden',tic);
-    $('pico-sfx-effect-control')?.classList.toggle('hidden',tic);
+    $('tic-sfx-controls')?.classList.add('hidden');
+    $('tic-waveform-editor')?.classList.add('hidden');
+    document.querySelector('.pico-sfx-loop-control')?.classList.remove('hidden');
+    $('pico-sfx-effect-control')?.classList.remove('hidden');
     $('sfx-volume-range-label').textContent=`Draw 0–${volumeMax} per step`;
-    ['sfx-loop-start','sfx-loop-end'].forEach(id=>{const input=$(id);input.max=String(Math.max(0,ticks-1));});
+    const loopBounds=ticLoopBounds(+$('sfx-loop-start').value||0);
+    $('sfx-loop-start').max=String(loopBounds.startMax);$('sfx-loop-end').max=String(loopBounds.endMax);
     ['sfx-pitch-canvas','sfx-volume-canvas','sfx-tracker-pitch-canvas','sfx-tracker-volume-canvas','sfx-tracker-rows'].forEach(id=>$(id)?.setAttribute('aria-label',`${ticks}-step SFX ${id.includes('volume')?'volume':'editor'}`));
-    document.querySelectorAll('.pico-music-ui').forEach(node=>node.classList.toggle('hidden',tic));
-    $('tic-music-editor')?.classList.toggle('hidden',!tic);
-    $('music-preview-scope').replaceChildren(...(tic
-      ? [['pattern','Current pattern'],['track','Current track']].map(([value,label])=>{const option=document.createElement('option');option.value=value;option.textContent=label;return option;})
-      : [['pattern','Current pattern'],['flow','Song from here']].map(([value,label])=>{const option=document.createElement('option');option.value=value;option.textContent=label;return option;})));
+    document.querySelectorAll('.pico-music-ui').forEach(node=>node.classList.remove('hidden'));
+    $('tic-music-editor')?.classList.add('hidden');
+    $('music-preview-scope').replaceChildren(...[['pattern','Current pattern'],['flow','Song from here']].map(([value,label])=>{const option=document.createElement('option');option.value=value;option.textContent=label;return option;}));
+    $('music-sequence-control')?.classList.toggle('hidden',musicSequenceCount()<2);
+    $('sfx-bank-control')?.classList.toggle('hidden',audioBankCount()<2);
+    $('music-bank-control')?.classList.toggle('hidden',audioBankCount()<2);
+    document.querySelector('.sfx-meta-grid')?.classList.toggle('multi-bank',audioBankCount()>1);
+    document.querySelector('.music-resource-controls')?.classList.toggle('hidden',audioBankCount()<2&&musicSequenceCount()<2);
+    const bankIds=audioBankIds().length?audioBankIds():[0];
+    if(!bankIds.includes(currentAudioBank))currentAudioBank=bankIds[0];
+    replaceSelectOptions($('sfx-bank'),bankIds,id=>'Bank '+id);
+    replaceSelectOptions($('music-bank'),bankIds,id=>'Bank '+id);
+    replaceSelectOptions($('music-sequence'),Array.from({length:musicSequenceCount()},(_,id)=>id),id=>'Track '+id);
+    $('sfx-bank').value=String(currentAudioBank);$('music-bank').value=String(currentAudioBank);
+    $('music-sequence').value=String(currentTicTrack);
+    musicPatternPicker?.setCount(musicFrameCount());
+    document.querySelectorAll('.music-pattern-slot').forEach(button=>button.classList.toggle('hidden',+button.dataset.pattern>=musicFrameCount()));
+    document.querySelectorAll('.music-pattern-flow-options button').forEach(button=>button.disabled=tic);
     buildSfx();
-    if(tic)buildTicMusic();
   }
   function drawSfxThumbnail(canvas,sfx){
     const ctx=canvas.getContext('2d'),width=canvas.width,height=canvas.height,notes=sfx?.notes||[],ticks=sfx?.tickCount||notes.length||audioCapabilities().tickCount||32,volumeMax=sfxVolumeMax(),pitchBottom=27,column=width/ticks;
@@ -491,9 +539,10 @@
   }
   function sfxLoopModeFromValues(start,end){return start<end?'loop':start>0&&end===0?'length':'off';}
   function updateSfxMetaControls(readLoopMode=true){
-    const ticks=sfxTickCount(),bounds=sfxSpeedBounds(),id=clamp(sfxSlotPicker?.selected||0,0,sfxCount()-1),speed=sfxSpeedInputValue(),start=clamp(+$('sfx-loop-start').value||0,0,ticks-1),end=clamp(+$('sfx-loop-end').value||0,0,ticks-1);
+    const ticks=sfxTickCount(),bounds=sfxSpeedBounds(),id=clamp(sfxSlotPicker?.selected||0,0,sfxCount()-1),speed=sfxSpeedInputValue(),loopBounds=ticLoopBounds(+$('sfx-loop-start').value||0),start=clamp(+$('sfx-loop-start').value||0,0,loopBounds.startMax),end=clamp(+$('sfx-loop-end').value||0,0,loopBounds.endMax);
     sfxSlotPicker?.setSelection(id);
     $('sfx-speed').min=String(bounds.min);$('sfx-speed').max=String(bounds.max);$('sfx-speed').value=speed;$('sfx-speed-decrease').disabled=speed<=bounds.min;$('sfx-speed-increase').disabled=speed>=bounds.max;
+    $('sfx-loop-start').max=String(loopBounds.startMax);$('sfx-loop-end').max=String(loopBounds.endMax);
     if(readLoopMode)sfxLoopMode=sfxLoopModeFromValues(start,end);
     const modeIndex={off:0,loop:1,length:2}[sfxLoopMode]||0,loopModeControl=document.querySelector('.sfx-loop-mode');loopModeControl.dataset.selected=String(modeIndex);
     document.querySelectorAll('[data-sfx-loop-mode]').forEach(button=>{const active=button.dataset.sfxLoopMode===sfxLoopMode;button.classList.toggle('active',active);button.setAttribute('aria-checked',String(active));});
@@ -512,24 +561,31 @@
   function commitSfxUiChange(){const before=getResourceState();stopPreview();writeSfx();recordSfxSnapshot(before);}
   function setSfxSpeed(value){const bounds=sfxSpeedBounds();$('sfx-speed').value=clamp(Number(value),bounds.min,bounds.max);updateSfxMetaControls(false);commitSfxUiChange();}
   function setSfxLoopMode(mode){
+    if(mode!=='off'&&!approveTicLaneLoopOverride())return;
     const last=sfxTickCount()-1,previous=sfxLoopMode,start=clamp(+$('sfx-loop-start').value||0,0,last),end=clamp(+$('sfx-loop-end').value||0,0,last);sfxLoopMode=['loop','length'].includes(mode)?mode:'off';
     if(sfxLoopMode==='off'){$('sfx-loop-start').value=0;$('sfx-loop-end').value=0;}
-    else if(sfxLoopMode==='loop'){$('sfx-loop-start').value=previous==='loop'&&start<end?start:0;$('sfx-loop-end').value=previous==='loop'&&start<end?end:last;}
-    else{$('sfx-loop-start').value=previous==='length'?clamp(start,1,last):previous==='loop'?clamp(end,1,last):Math.min(16,last);$('sfx-loop-end').value=0;}
+    else if(sfxLoopMode==='loop'){
+      const nextStart=previous==='loop'&&start<end?clamp(start,0,ticLoopBounds(start).startMax):0,nextBounds=ticLoopBounds(nextStart);
+      $('sfx-loop-start').value=nextStart;$('sfx-loop-end').value=previous==='loop'&&start<end?clamp(end,nextStart+1,nextBounds.endMax):nextBounds.endMax;
+    }else{$('sfx-loop-start').value=previous==='length'?clamp(start,1,ticLoopBounds(start).startMax):previous==='loop'?clamp(end,1,ticLoopBounds(end).startMax):Math.min(isTicAudio()?15:16,last);$('sfx-loop-end').value=0;}
     updateSfxMetaControls(false);commitSfxUiChange();
   }
   function updateSfxLoopRange(changed){
-    const last=sfxTickCount()-1;let start=clamp(+$('sfx-loop-start').value||0,sfxLoopMode==='length'?1:0,sfxLoopMode==='length'?last:last-1),end=clamp(+$('sfx-loop-end').value||1,1,last);stopPreview();
-    if(sfxLoopMode==='loop'){if(changed==='start'&&start>=end)end=Math.min(last,start+1);if(changed==='end'&&end<=start)start=Math.max(0,end-1);}
+    const last=sfxTickCount()-1,startMax=ticLoopBounds(0).startMax;let start=clamp(+$('sfx-loop-start').value||0,sfxLoopMode==='length'?1:0,sfxLoopMode==='length'?startMax:Math.min(startMax,last-1)),end=clamp(+$('sfx-loop-end').value||1,1,last);stopPreview();
+    if(sfxLoopMode==='loop'){
+      if(changed==='start'&&start>=end)end=Math.min(last,start+1);
+      if(changed==='end'&&end<=start)start=Math.max(0,end-1);
+      const endMax=ticLoopBounds(start).endMax;
+      if(end>endMax){end=endMax;announceSfxConstraint('TIC-80 loop start and length are limited to 0–15.');}
+    }
     else if(sfxLoopMode==='length')end=0;
     $('sfx-loop-start').value=start;$('sfx-loop-end').value=end;if(currentSfx){currentSfx.loopStart=start;currentSfx.loopEnd=end;}updateSfxMetaControls(false);drawSfxCharts();
   }
   function currentSfxFromUi(){
     if(!currentSfx)currentSfx=readAudioSfx(projectSections,sfxSlotPicker?.selected||0);
-    const last=sfxTickCount()-1;currentSfx.speed=sfxSpeedInputValue();
-    currentSfx.loopStart=isTicAudio()?0:clamp(+$('sfx-loop-start').value||0,0,last);
-    currentSfx.loopEnd=isTicAudio()?0:clamp(+$('sfx-loop-end').value||0,0,last);
-    if(isTicAudio())readTicSfxControls();
+    const loopBounds=ticLoopBounds(+$('sfx-loop-start').value||0);currentSfx.speed=sfxSpeedInputValue();
+    currentSfx.loopStart=clamp(+$('sfx-loop-start').value||0,0,loopBounds.startMax);
+    currentSfx.loopEnd=clamp(+$('sfx-loop-end').value||0,0,loopBounds.endMax);
     return currentSfx;
   }
   function recordSfxSnapshot(before){if(before===getResourceState())return;sfxUndo.push(before);if(sfxUndo.length>30)sfxUndo.shift();sfxRedo=[];}
@@ -538,7 +594,7 @@
   function redoSfx(){const next=sfxRedo.pop();if(!next)return;stopPreview();sfxUndo.push(getResourceState());setResourceState(next);loadSfx();}
   function updateSfxSelection(){
     const note=currentSfx?.notes[selectedSfxStep]||{pitch:0,volume:0,waveform:0,effect:0};
-    const extra=isTicAudio()?` · Chord ${note.chord} · Fine ${note.finePitch}`:` · ${effectNames[note.effect&7]}`;
+    const extra=` · ${effectNames[note.effect&7]}`;
     $('sfx-step-summary').textContent=`Step ${String(selectedSfxStep).padStart(2,'0')} · ${SfxEditor.pitchName(note.pitch)} · Vol ${note.volume} · ${waveformName(note.waveform)}${extra}`;
     $('sfx-waveform-label').textContent=waveformName(selectedSfxInstrument);$('sfx-effect-label').textContent=effectNames[selectedSfxEffect];
     document.querySelectorAll('#sfx-instruments button').forEach((button,i)=>{const active=i===selectedSfxInstrument;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));});
@@ -548,7 +604,7 @@
   function setSfxApplyAllPending(pending){$('sfx-apply-all').dataset.pending=String(!!pending);}
   function selectSfxStep(index,pick=false){
     selectedSfxStep=clamp(index|0,0,sfxTickCount()-1);const note=currentSfx?.notes[selectedSfxStep];
-    if(pick&&note?.volume){selectedSfxInstrument=clamp(note.waveform,0,sfxWaveformCount()-1);selectedSfxEffect=note.effect&7;}
+    if(pick&&note?.volume){selectedSfxInstrument=clamp(note.waveform,0,sfxWaveformCount()-1);selectedSfxEffect=isTicAudio()?0:note.effect&7;}
     updateSfxSelection();drawSfxCharts();
   }
   function selectSfxInstrument(index,apply=true){
@@ -559,6 +615,7 @@
   }
   function selectSfxEffect(index,apply=true){
     const next=clamp(index|0,0,7),changed=next!==selectedSfxEffect;selectedSfxEffect=next;const note=currentSfx?.notes[selectedSfxStep];
+    if(isTicAudio()&&next!==0){selectedSfxEffect=0;announceSfxConstraint('TIC-80 has no lossless mapping for per-step PICO-8 effects.');updateSfxSelection();return;}
     if(apply&&changed)setSfxApplyAllPending(true);
     if(apply&&note?.volume)commitSfxMutation(()=>{note.effect=selectedSfxEffect;});else updateSfxSelection();
   }
@@ -601,8 +658,7 @@
     setSfxApplyAllPending(false);
     $('sfx-speed').value=Number.isFinite(currentSfx.speed)?currentSfx.speed:sfxSpeedBounds().defaultValue;$('sfx-loop-start').value=currentSfx.loopStart;$('sfx-loop-end').value=currentSfx.loopEnd;
     updateSfxMetaControls(true);
-    if(isTicAudio())writeTicSfxControls();
-    selectedSfxStep=clamp(selectedSfxStep,0,sfxTickCount()-1);const note=currentSfx.notes[selectedSfxStep];if(note.volume){selectedSfxInstrument=clamp(note.waveform,0,sfxWaveformCount()-1);selectedSfxEffect=note.effect&7;}
+    selectedSfxStep=clamp(selectedSfxStep,0,sfxTickCount()-1);const note=currentSfx.notes[selectedSfxStep];if(note.volume){selectedSfxInstrument=clamp(note.waveform,0,sfxWaveformCount()-1);selectedSfxEffect=isTicAudio()?0:note.effect&7;}
     setSfxView((currentSfx.editorMode&1)?'tracker':'pitch',false);updateSfxSelection();drawSfxCharts();
   }
   function writeSfx(redraw=true){
@@ -613,7 +669,7 @@
   function buildSfx(){
     $('sfx-instruments').replaceChildren();$('sfx-effects').replaceChildren();
     Array.from({length:sfxWaveformCount()},(_,index)=>waveformName(index)).forEach((name,index)=>{const button=document.createElement('button');button.type='button';button.style.setProperty('--sfx-wave-color',waveformColor(index));button.title=name;button.setAttribute('aria-label',name+' waveform');button.append(sfxWaveIcon(index));button.onclick=()=>selectSfxInstrument(index);$('sfx-instruments').append(button);});
-    effectNames.forEach((name,index)=>{const button=document.createElement('button');button.type='button';button.textContent=name;button.title=name;button.setAttribute('aria-label',name+' effect');button.onclick=()=>selectSfxEffect(index);$('sfx-effects').append(button);});
+    effectNames.forEach((name,index)=>{const button=document.createElement('button');button.type='button';button.textContent=name;const unavailable=isTicAudio()&&index!==0;button.disabled=unavailable;button.title=unavailable?'TIC-80 has no lossless mapping for this per-step effect':name;button.setAttribute('aria-label',unavailable?name+' effect, unavailable for TIC-80':name+' effect');button.onclick=()=>selectSfxEffect(index);$('sfx-effects').append(button);});
     selectSfxInstrument(0,false);selectSfxEffect(0,false);
   }
   function sfxPitchMax(){return isTicAudio()?95:63;}
@@ -682,7 +738,20 @@
   function paintSfx(event,channel){
     if(!currentSfx)return;const point=sfxPoint(event,channel),prior=channel==='pitch'?lastSfxPoint:lastSfxVolumePoint,key=channel==='pitch'?'pitch':'volume',points=SfxEditor.interpolatePoints(prior,point,key,0,channel==='pitch'?sfxPitchMax():sfxVolumeMax(),sfxTickCount()-1);
     const paintChannel=sfxEraseActive?'erase':channel;
-    points.forEach(item=>{currentSfx.notes[item.x]=SfxEditor.patchNote(currentSfx.notes[item.x],paintChannel,item[key],{waveform:selectedSfxInstrument,effect:selectedSfxEffect,volume:sfxVolumeMax(),pitchMax:sfxPitchMax(),waveformMax:sfxWaveformCount()-1,volumeMax:sfxVolumeMax()});if(isTicAudio()&&channel==='pitch'){const note=currentSfx.notes[item.x],direction=currentSfx.reverseChord?-1:1;note.chord=clamp(direction*(note.pitch-currentSfx.baseNote),0,15);note.pitch=clamp(currentSfx.baseNote+direction*note.chord,0,95);}});
+    points.forEach(item=>{
+      const current=currentSfx.notes[item.x],bounds=ticPitchBounds(item.x);
+      if(isTicAudio()&&paintChannel==='volume'&&!current?.volume&&item.volume>0&&(current.pitch<bounds.min||current.pitch>bounds.max)){
+        announceSfxConstraint(`Set this step's pitch between ${SfxEditor.pitchName(bounds.min)} and ${SfxEditor.pitchName(bounds.max)} before raising its volume.`);
+        return;
+      }
+      let value=item[key];
+      if(isTicAudio()&&paintChannel==='pitch'){
+        const constrained=clamp(value,bounds.min,bounds.max);
+        if(constrained!==value)announceSfxConstraint(`TIC-80 SFX pitch is limited to a 15-semitone span (${SfxEditor.pitchName(bounds.min)}–${SfxEditor.pitchName(bounds.max)}).`);
+        value=constrained;
+      }
+      currentSfx.notes[item.x]=SfxEditor.patchNote(current,paintChannel,value,{waveform:selectedSfxInstrument,effect:isTicAudio()?0:selectedSfxEffect,volume:sfxVolumeMax(),pitchMax:sfxPitchMax(),waveformMax:sfxWaveformCount()-1,volumeMax:sfxVolumeMax()});
+    });
     selectedSfxStep=point.x;if(channel==='pitch')lastSfxPoint=point;else lastSfxVolumePoint=point;writeSfx();
   }
   function setSfxEraseActive(active){
@@ -704,13 +773,15 @@
       const octaves=document.createElement('div');octaves.className='tracker-octave-strip';octaves.setAttribute('role','group');octaves.setAttribute('aria-label','Octave');
       for(let octave=0;octave<=(isTicAudio()?7:5);octave++){const button=document.createElement('button');button.type='button';button.textContent='Oct '+octave;button.classList.toggle('active',octave===context.octave);button.setAttribute('aria-pressed',String(octave===context.octave));button.onclick=()=>{context.octave=octave;renderTrackerChoiceBody();};octaves.append(button);}
       const grid=document.createElement('div');grid.className='tracker-choice-grid tracker-pitch-grid';grid.setAttribute('role','listbox');grid.setAttribute('aria-label','Pitch notes');
-      trackerPitchClasses.forEach((pitchClass,index)=>{const value=context.octave*12+index;if(value>sfxPitchMax())return;const name=pitchClass+context.octave,button=trackerChoiceOption(value,name,value===context.value,context.onSelect,index%12===1||index%12===3||index%12===6||index%12===8||index%12===10?'is-accidental':'');button.innerHTML=`<strong>${pitchClass}</strong><small>${context.octave}</small>`;grid.append(button);});
+      const bounds=ticPitchBounds(context.step);
+      trackerPitchClasses.forEach((pitchClass,index)=>{const value=context.octave*12+index;if(value>sfxPitchMax())return;const name=pitchClass+context.octave,button=trackerChoiceOption(value,name,value===context.value,context.onSelect,index%12===1||index%12===3||index%12===6||index%12===8||index%12===10?'is-accidental':'');const unavailable=isTicAudio()&&(value<bounds.min||value>bounds.max);button.disabled=unavailable;button.title=unavailable?`TIC-80 range is ${SfxEditor.pitchName(bounds.min)}–${SfxEditor.pitchName(bounds.max)}`:'';button.setAttribute('aria-label',unavailable?name+', outside TIC-80 15-semitone range':name);button.innerHTML=`<strong>${pitchClass}</strong><small>${context.octave}</small>`;grid.append(button);});
       body.append(octaves,grid);
     }else{
       const grid=document.createElement('div');grid.className=`tracker-choice-grid tracker-${context.kind}-grid`;grid.setAttribute('role','listbox');
       const rawValues=context.kind==='wave'?Array.from({length:sfxWaveformCount()},(_,i)=>i):context.kind==='volume'?Array.from({length:sfxVolumeMax()+1},(_,i)=>i):context.kind==='chord'?Array.from({length:16},(_,i)=>i):context.kind==='finePitch'?Array.from({length:16},(_,i)=>i-8):effectNames.map((_,i)=>i);
       rawValues.forEach(value=>{
-        const label=context.kind==='wave'?waveformName(value):context.kind==='effect'?effectNames[value]:String(value),button=trackerChoiceOption(value,String(label),value===context.value,context.onSelect);
+        const label=context.kind==='wave'?waveformName(value):context.kind==='effect'?effectNames[value]:String(value),button=trackerChoiceOption(value,String(label),value===context.value,context.onSelect),unavailable=isTicAudio()&&context.kind==='effect'&&value!==0;
+        if(unavailable){button.disabled=true;button.title='TIC-80 has no lossless mapping for per-step PICO-8 effects';button.setAttribute('aria-label',label+' effect, unavailable for TIC-80');}
         if(context.kind==='wave'){button.style.setProperty('--tracker-wave-color',waveformColor(value));button.append(sfxWaveIcon(value));const name=document.createElement('span');name.textContent=label;button.append(name);}
         else if(context.kind==='volume'){const meter=document.createElement('span');meter.className='tracker-volume-meter';const level=document.createElement('i');level.style.height=`${Math.max(8,(value+1)/(sfxVolumeMax()+1)*100)}%`;meter.append(level);const number=document.createElement('strong');number.textContent=label;button.append(meter,number);}
         else if(context.kind==='chord'||context.kind==='finePitch'){const number=document.createElement('strong');number.textContent=(value>0?'+':'')+value;button.append(number);}
@@ -732,14 +803,17 @@
     if(kind==='wave')button.append(sfxWaveIcon(value));const text=document.createElement('span');text.textContent=kind==='pitch'?SfxEditor.pitchName(value):kind==='wave'?waveformName(value):kind==='effect'?effectNames[value&7]:(value>0&&kind==='finePitch'?'+':'')+String(value);button.append(text);button.onclick=()=>openTrackerChoice(kind,value,onSelect,button,step);return button;
   }
   function renderSfxTracker(){
-    if(!currentSfx)return;const tic=isTicAudio(),rows=$('sfx-tracker-rows'),head=$('sfx-tracker-head');rows.replaceChildren();head.replaceChildren(...(tic?['#','Pitch','Wave','Vol','Chord','Fine']:['#','Pitch','Wave','Vol','FX']).map(label=>{const span=document.createElement('span');span.textContent=label;return span;}));head.classList.toggle('tic80',tic);
-    currentSfx.notes.forEach((note,index)=>{const row=document.createElement('div'),step=document.createElement('button');row.className='sfx-tracker-row';row.classList.toggle('tic80',tic);step.type='button';step.textContent=String(index).padStart(2,'0');step.setAttribute('aria-label','Preview step '+index);step.onclick=()=>previewSfxStep(index).catch(error=>notify(error.message));row.append(step);
-      const mutate=(key,value)=>{commitSfxMutation(()=>{note[key]=+value;if(tic&&key==='pitch'){const direction=currentSfx.reverseChord?-1:1;note.chord=clamp(direction*(note.pitch-currentSfx.baseNote),0,15);note.pitch=clamp(currentSfx.baseNote+direction*note.chord,0,95);}if(tic&&key==='chord')note.pitch=clamp(currentSfx.baseNote+(currentSfx.reverseChord?-1:1)*note.chord,0,95);selectedSfxStep=index;});renderSfxTracker();};
+    if(!currentSfx)return;const rows=$('sfx-tracker-rows'),head=$('sfx-tracker-head');rows.replaceChildren();head.replaceChildren(...['#','Pitch','Wave','Vol','FX'].map(label=>{const span=document.createElement('span');span.textContent=label;return span;}));head.classList.remove('tic80');
+    currentSfx.notes.forEach((note,index)=>{const row=document.createElement('div'),step=document.createElement('button');row.className='sfx-tracker-row';step.type='button';step.textContent=String(index).padStart(2,'0');step.setAttribute('aria-label','Preview step '+index);step.onclick=()=>previewSfxStep(index).catch(error=>notify(error.message));row.append(step);
+      const mutate=(key,value)=>{
+        if(isTicAudio()&&key==='volume'&&+value>0&&!note.volume){const bounds=ticPitchBounds(index);if(note.pitch<bounds.min||note.pitch>bounds.max){announceSfxConstraint(`Set this step's pitch between ${SfxEditor.pitchName(bounds.min)} and ${SfxEditor.pitchName(bounds.max)} before raising its volume.`);return;}}
+        if(isTicAudio()&&key==='effect'&&+value!==0){announceSfxConstraint('TIC-80 has no lossless mapping for per-step PICO-8 effects.');return;}
+        commitSfxMutation(()=>{note[key]=+value;selectedSfxStep=index;});renderSfxTracker();
+      };
       row.append(buildTrackerChoice('pitch',note.pitch,value=>mutate('pitch',value),'Pitch for step '+index,index));
       row.append(buildTrackerChoice('wave',note.waveform,value=>mutate('waveform',value),'Waveform for step '+index,index));
       row.append(buildTrackerChoice('volume',note.volume,value=>mutate('volume',value),'Volume for step '+index,index));
-      if(tic){row.append(buildTrackerChoice('chord',note.chord,value=>mutate('chord',value),'Chord for step '+index,index));row.append(buildTrackerChoice('finePitch',note.finePitch,value=>mutate('finePitch',value),'Fine pitch for step '+index,index));}
-      else row.append(buildTrackerChoice('effect',note.effect&7,value=>mutate('effect',value),'Effect for step '+index,index));rows.append(row);
+      row.append(buildTrackerChoice('effect',note.effect&7,value=>mutate('effect',value),'Effect for step '+index,index));rows.append(row);
     });updateSfxSelection();drawSfxTrackerPreview();
   }
 
@@ -752,7 +826,7 @@
     return audioContext.createPeriodicWave(real,imag,{disableNormalization:false});
   }
   function ticWaveSamples(index){
-    const document=projectSections?.audio?.sfx,targetBank=AudioIR?.bank(document,0),wave=AudioIR?.item(targetBank?.waveforms,index);
+    const document=projectSections?.audio?.sfx,targetBank=AudioIR?.bank(document,currentAudioBank),wave=AudioIR?.item(targetBank?.waveforms,index);
     return wave?.samples||Array.from({length:32},(_,sample)=>sample<16?sample:31-sample);
   }
   function scheduleTicVoice(sound,note,start,duration){
@@ -787,10 +861,7 @@
   function sfxLength(sfx){const count=sfx.loopStart>0&&sfx.loopEnd===0?sfx.loopStart:(sfx.tickCount||sfx.notes.length);return{count,step:sfxStepSeconds(sfx)};}
   function ticLaneIndex(sfx,lane,index){const loop=sfx.laneLoops?.[lane];return loop&&loop.length>0&&index>=loop.start?loop.start+(index-loop.start)%loop.length:index;}
   function ticNoteAt(sfx,index){
-    if(!isTicAudio())return sfx.notes[index];
-    if(TicScheduler)return TicScheduler.resolveSfxTick(sfx,index);
-    const wave=sfx.notes[ticLaneIndex(sfx,'waveform',index)]||sfx.notes[index],volume=sfx.notes[ticLaneIndex(sfx,'volume',index)]||sfx.notes[index],chord=sfx.notes[ticLaneIndex(sfx,'chord',index)]||sfx.notes[index],fine=sfx.notes[ticLaneIndex(sfx,'finePitch',index)]||sfx.notes[index],direction=sfx.reverseChord?-1:1;
-    return{waveform:wave.waveform,volume:volume.volume,chord:chord.chord,finePitch:fine.finePitch,effect:0,pitch:clamp(sfx.baseNote+direction*chord.chord,0,95)};
+    return sfx.notes[index];
   }
   function scheduleSfx(sfx,start){const timing=sfxLength(sfx);for(let index=0;index<timing.count;index++){const note=ticNoteAt(sfx,index),next=ticNoteAt(sfx,Math.min(timing.count-1,index+1));scheduleVoice(note,next,start+index*timing.step,timing.step*.96,sfx.notes,index,sfx.speed,sfx);}return timing;}
   function fillLoopPreview(){
@@ -799,7 +870,6 @@
   }
   function currentMusicPreviewSegment(){if(!previewState?.kind?.startsWith('music')||!audioContext)return null;const now=audioContext.currentTime;return previewState.segments?.find(segment=>now>=segment.start&&now<segment.end)||null;}
   function updateMusicPlayingState(){
-    if(isTicAudio()){updateTicMusicPlayingState();return;}
     const segment=currentMusicPreviewSegment(),pattern=segment?.pattern;document.querySelectorAll('.music-pattern-slot').forEach(button=>button.classList.toggle('playing',+button.dataset.pattern===pattern));if($('music-status')&&previewState?.kind?.startsWith('music'))$('music-status').textContent=segment?'Playing pattern '+String(pattern).padStart(2,'0')+' · step '+String(Math.max(0,Math.min(31,Math.floor((audioContext.currentTime-segment.start)/(segment.baseStep||.1))))).padStart(2,'0'):'Preparing pattern…';
   }
   function updatePreviewButtons(){
@@ -827,7 +897,7 @@
   function readMusicUi(){const existing=musicAt(currentMusicPattern);return{flags:existing.flags,channels:Array.from(document.querySelectorAll('.music-channel'),(card,index)=>({enabled:card.querySelector('.music-channel-toggle').classList.contains('active'),sfx:musicSfxPickers[index]?.selected??existing.channels[index].sfx}))};}
   function writeMusic(){setResourceState(writePicoMusic(projectSections,currentMusicPattern,readMusicUi()));}
   function recordMusicSnapshot(before){if(before===getResourceState())return;musicUndo.push(before);if(musicUndo.length>30)musicUndo.shift();musicRedo=[];updateMusicHistoryButtons();}
-  function commitMusicMutation(mutator){stopPreview();const before=getResourceState(),music=MusicEditor.clonePattern(musicAt(currentMusicPattern));mutator(music);setResourceState(writePicoMusic(projectSections,currentMusicPattern,music));recordMusicSnapshot(before);loadMusic();}
+  function commitMusicMutation(mutator){stopPreview();const before=getResourceState(),music=MusicEditor.clonePattern(musicAt(currentMusicPattern));mutator(music);try{setResourceState(writePicoMusic(projectSections,currentMusicPattern,music));recordMusicSnapshot(before);loadMusic();}catch(error){notify(error.message);$('editor-announcer').textContent=error.message;}}
   function undoMusic(){const prior=musicUndo.pop();if(!prior)return;stopPreview();musicRedo.push(getResourceState());setResourceState(prior);loadMusic();}
   function redoMusic(){const next=musicRedo.pop();if(!next)return;stopPreview();musicUndo.push(getResourceState());setResourceState(next);loadMusic();}
   function updateMusicHistoryButtons(){if(!$('music-undo'))return;$('music-undo').disabled=!musicUndo.length;$('music-redo').disabled=!musicRedo.length;$('music-paste').disabled=!musicClipboard;if($('tic-music-undo')){$('tic-music-undo').disabled=!musicUndo.length;$('tic-music-redo').disabled=!musicRedo.length;}}
@@ -849,7 +919,7 @@
   function musicPatternLabel(id,music,hasContent){const enabled=music.channels.filter(channel=>channel.enabled).length,flags=[];if(music.flags&1)flags.push('loop start');if(music.flags&2)flags.push('loop end');if(music.flags&4)flags.push('song end');return'Pattern '+String(id).padStart(2,'0')+', '+(hasContent?enabled+' active channel'+(enabled===1?'':'s'):'empty')+(flags.length?', '+flags.join(', '):'');}
   function currentMusicFlowMarks(){
     let loopStart=null,loopEnd=null,songEnd=null;
-    for(let pattern=0;pattern<64;pattern++){const flags=musicAt(pattern).flags;if(loopStart===null&&(flags&1))loopStart=pattern;if(loopEnd===null&&(flags&2))loopEnd=pattern;if(songEnd===null&&(flags&4))songEnd=pattern;}
+    for(let pattern=0;pattern<musicFrameCount();pattern++){const flags=musicAt(pattern).flags;if(loopStart===null&&(flags&1))loopStart=pattern;if(loopEnd===null&&(flags&2))loopEnd=pattern;if(songEnd===null&&(flags&4))songEnd=pattern;}
     return{loopStart,loopEnd,songEnd};
   }
   function renderMusicPatternFlowMenu(){
@@ -861,10 +931,11 @@
   }
   function commitMusicFlowMarks(marks){
     stopPreview();const before=getResourceState();let next=cloneSections(projectSections);
-    for(let pattern=0;pattern<64;pattern++){const music=musicAt(pattern,next);music.flags&=~7;if(pattern===marks.loopStart)music.flags|=1;if(pattern===marks.loopEnd)music.flags|=2;if(pattern===marks.songEnd)music.flags|=4;next=writePicoMusic(next,pattern,music);}
+    for(let pattern=0;pattern<musicFrameCount();pattern++){const music=musicAt(pattern,next);music.flags&=~7;if(pattern===marks.loopStart)music.flags|=1;if(pattern===marks.loopEnd)music.flags|=2;if(pattern===marks.songEnd)music.flags|=4;next=writePicoMusic(next,pattern,music);}
     setResourceState(next);recordMusicSnapshot(before);loadMusic();
   }
   function setMusicFlowRole(role){
+    if(isTicAudio()){notify('TIC-80 cannot encode PICO-8 per-pattern playback flow.');return;}
     if(musicFlowPattern===null)return;
     const pattern=musicFlowPattern,marks=currentMusicFlowMarks(),key=role==='start'?'loopStart':role==='end'?'loopEnd':'songEnd';
     if(marks[key]===pattern)marks[key]=null;
@@ -903,12 +974,11 @@
   }
   function updateMusicStatus(){if(!$('music-status')||previewState?.kind?.startsWith('music'))return;const music=musicAt(currentMusicPattern),count=music.channels.filter(channel=>channel.enabled).length;$('music-status').textContent=count?count+' active channel'+(count===1?'':'s'):'Empty pattern · enable a channel and choose an SFX.';}
   function loadMusic(scroll=false){
-    if(isTicAudio()){loadTicMusic(scroll);return;}
-    currentMusicPattern=clamp(currentMusicPattern,0,63);const music=musicAt(currentMusicPattern);
+    currentMusicPattern=clamp(currentMusicPattern,0,musicFrameCount()-1);const music=musicAt(currentMusicPattern);
     musicPatternPicker?.setSelection(currentMusicPattern);musicSfxPickers.forEach((picker,index)=>picker.setSelection(music.channels[index].sfx));renderMusicPatternStrip();renderMusicPatternFlowMenu();drawMusicChannels();updateMusicChannelSelection();updateMusicHistoryButtons();updateMusicStatus();
     if(scroll)requestAnimationFrame(()=>document.querySelector('.music-pattern-slot.active')?.scrollIntoView({behavior:'smooth',block:'nearest',inline:'center'}));
   }
-  function setMusicPattern(pattern,showFlow=false){const next=clamp(pattern,0,63);stopPreview();musicFlowPattern=showFlow?next:null;if(next!==currentMusicPattern){currentMusicPattern=next;musicUndo=[];musicRedo=[];selectedMusicChannel=null;}loadMusic(true);}
+  function setMusicPattern(pattern,showFlow=false){const next=clamp(pattern,0,musicFrameCount()-1);stopPreview();musicFlowPattern=showFlow?next:null;if(next!==currentMusicPattern){currentMusicPattern=next;musicUndo=[];musicRedo=[];selectedMusicChannel=null;}loadMusic(true);}
   function openMusicSfx(channelIndex){const channel=musicAt(currentMusicPattern).channels[channelIndex];selectedMusicChannel=null;updateMusicChannelSelection();stopPreview();sfxSlotPicker?.setSelection(channel.sfx);sfxUndo=[];sfxRedo=[];loadSfx();setMode('sfx');}
   function buildMusic(){
     musicPatternPicker=new SfxSlotPicker($('music-pattern-picker'),{prefix:'music-pattern',label:'Pattern',count:64,selected:currentMusicPattern,getRenderData:()=>projectSections,getItem:(id,resources)=>readPicoMusic(resources,id),renderThumbnail:(canvas,music)=>{if(music)drawMusicPatternThumbnail(canvas,music);},hasContent:music=>!!music?.channels?.some(channel=>channel.enabled),itemLabel:(id,music,hasContent)=>music?musicPatternLabel(id,music,hasContent):'Pattern '+String(id).padStart(2,'0')+', empty',onSelect:setMusicPattern});
@@ -930,7 +1000,6 @@
   function scheduleMusicPattern(pattern,start){const music=musicAt(pattern),duration=MusicEditor.patternDuration(music,id=>readAudioSfx(projectSections,id)),enabled=music.channels.filter(channel=>channel.enabled);enabled.forEach(channel=>scheduleMusicChannel(readAudioSfx(projectSections,channel.sfx),start,duration));const base=enabled.length?sfxStepSeconds(readAudioSfx(projectSections,enabled[0].sfx)):.1;return{pattern,start,end:start+duration,baseStep:base,music};}
   function fillMusicFlowPreview(){if(previewState?.kind!=='music-flow'||!audioContext)return;previewState.segments=previewState.segments.filter(segment=>segment.end>audioContext.currentTime-1);const horizon=audioContext.currentTime+3;let guard=0;while(previewState.nextPattern!==null&&previewState.scheduledUntil<horizon&&guard++<64){const pattern=previewState.nextPattern,music=musicAt(pattern),segment=scheduleMusicPattern(pattern,previewState.scheduledUntil);previewState.segments.push(segment);previewState.scheduledUntil=segment.end;if(MusicEditor.isPatternEmpty(music)){previewState.nextPattern=null;previewState.end=segment.end;break;}previewState.nextPattern=MusicEditor.nextPattern(pattern,musicAt);if(previewState.nextPattern===null)previewState.end=segment.end;}}
   async function previewMusic(flow=false){
-    if(isTicAudio()){await previewTicMusic(flow);return;}
     writeMusic();stopPreview();await ensureAudio();const start=audioContext.currentTime+.04;if(flow){previewState={kind:'music-flow',segments:[],scheduledUntil:start,nextPattern:currentMusicPattern,end:Infinity};fillMusicFlowPreview();previewScheduleTimer=setInterval(fillMusicFlowPreview,500);}else{const segment=scheduleMusicPattern(currentMusicPattern,start);previewState={kind:'music-pattern',segments:[segment],end:segment.end};}updatePreviewButtons();animatePreview();
   }
 
@@ -1028,7 +1097,7 @@
     onCompletion:state=>emit('completionVisibilityChanged',state),
   });
   function buildColorPalette(id,colors,surface){$(id).replaceChildren();colors.forEach((color,index)=>{const button=document.createElement('button');button.type='button';button.style.background=color;button.title=(project?.target==='tic80'?'TIC-80':surface==='sprite'?'PICO-8':'Label')+' color '+index;button.setAttribute('aria-label',(project?.target==='tic80'?'TIC-80':surface==='sprite'?'PICO-8':'Label')+' color '+index);button.onclick=()=>setSurfaceColor(surface,index);$(id).append(button);});setSurfaceColor(surface,surface==='sprite'?selectedColor:selectedLabelColor);}
-  spritePicker=new SpriteBankPicker($('sprite-picker'),{prefix:'sprite',label:'Sprite',selected:selectedSprite,renderThumbnail:(canvas,id,lines)=>drawSpriteThumbnail(canvas,id,lines),onSelect:setSpriteSelection});
+  spritePicker=new SpriteBankPicker($('sprite-picker'),{prefix:'sprite-picker',label:'Sprite',selected:selectedSprite,renderThumbnail:(canvas,id,lines)=>drawSpriteThumbnail(canvas,id,lines),onSelect:setSpriteSelection,onSurfaceSelect:setSpriteSurface});
   mapSpritePicker=new SpriteBankPicker($('map-sprite-picker'),{prefix:'map-sprite',label:'Map sprite',selected:+$('tile-id').value||0,renderThumbnail:(canvas,id)=>{const ctx=canvas.getContext('2d');if(!hasVisual(projectSections)){ctx.clearRect(0,0,canvas.width,canvas.height);return;}const pixels=VisualIR.readSprite(projectSections,id,currentVisualBank,project?.target==='tic80'?'tiles':'shared'),scale=canvas.width/8;ctx.imageSmoothingEnabled=false;for(let y=0;y<8;y++)for(let x=0;x<8;x++){ctx.fillStyle=palette[pixels[y*8+x]]||palette[0];ctx.fillRect(x*scale,y*scale,scale,scale);}},itemLabel:id=>'Use sprite '+String(id).padStart(3,'0')+' as map tile',onSelect:setMapTileSelection});
   spriteTools=new ToolStrip($('sprite-tools'),{label:'Tools',selected:spriteTool,items:sharedToolItems,onItem:item=>item.kind==='action'?transformSurface('r'):selectSpriteTool(item.value)});
   mapTools=new ToolStrip($('map-tools'),{label:'Tools',selected:mapTool,items:sharedToolItems,onItem:item=>item.kind==='action'?rotateMapSelection():setMapTool(item.value)});
@@ -1039,7 +1108,6 @@
   $('visual-sheet').onchange=event=>{currentVisualSheet=event.target.value;surfaceSelections.sprite=null;drawSprite();};
   $('visual-palette').onchange=event=>{currentVisualPalette=event.target.value;refreshVisualPalette();drawSprite();drawMap();};
   $('visual-color').onchange=event=>{if(!hasVisual(projectSections))return;const before=getResourceState();setResourceState(PaletteCore.writeColor(projectSections,selectedColor,event.target.value.toLowerCase(),currentVisualBank,currentVisualPalette));recordVisualEdit(before);refreshVisualPalette();drawSprite();drawMap();};
-  $('sprite-surface-toggle').onclick=()=>setSpriteSurface(spriteSurface==='sprite'?'label':'sprite');
   document.querySelectorAll('[data-label-zoom]').forEach(button=>button.onclick=()=>setLabelZoom(button.dataset.labelZoom));
   spriteCanvasController=new PixtridgeGridCanvas.Controller($('sprite-canvas'),{viewport:{width:8,height:8,visibleWidth:8,visibleHeight:8,minZoom:.5,maxZoom:8},getView:()=>spriteView,setView:view=>{spriteView=view;drawSurfacePixels('sprite',readSurfacePixels('sprite'));updateCanvasStatus();},onBoundaryOpacity:opacity=>{spriteBoundaryOpacity=opacity;drawSurfacePixels('sprite',readSurfacePixels('sprite'));},onStart:event=>beginSurfaceGesture('sprite',event),onMove:moveSurfaceGesture,onEnd:endSurfaceGesture,onCancel:cancelSurfaceGesture});
   const labelCanvas=$('label-canvas');labelCanvas.addEventListener('pointerdown',event=>beginSurfaceGesture('label',event));labelCanvas.addEventListener('pointermove',moveSurfaceGesture);labelCanvas.addEventListener('pointerup',endSurfaceGesture);labelCanvas.addEventListener('pointercancel',cancelSurfaceGesture);
@@ -1057,7 +1125,7 @@
   $('sfx-speed').onkeydown=event=>{if(event.key==='Enter')event.target.blur();};
   $('sfx-speed').oninput=()=>{const value=Number($('sfx-speed').value),bounds=sfxSpeedBounds();if(!Number.isFinite(value)||value<bounds.min||value>bounds.max)return;stopPreview();if(currentSfx)currentSfx.speed=value;$('sfx-speed-decrease').disabled=value<=bounds.min;$('sfx-speed-increase').disabled=value>=bounds.max;};
   $('sfx-speed').onchange=()=>{$('sfx-speed').value=sfxSpeedInputValue();updateSfxMetaControls(false);commitSfxUiChange();};
-  $('sfx-loop-start').oninput=()=>updateSfxLoopRange('start');$('sfx-loop-end').oninput=()=>updateSfxLoopRange('end');$('sfx-loop-start').onchange=commitSfxUiChange;$('sfx-loop-end').onchange=commitSfxUiChange;
+  $('sfx-loop-start').oninput=()=>{sfxConstraintNoticeShown=false;updateSfxLoopRange('start');};$('sfx-loop-end').oninput=()=>{sfxConstraintNoticeShown=false;updateSfxLoopRange('end');};$('sfx-loop-start').onchange=commitSfxUiChange;$('sfx-loop-end').onchange=commitSfxUiChange;
   document.querySelectorAll('[data-sfx-loop-mode]').forEach(button=>button.onclick=()=>setSfxLoopMode(button.dataset.sfxLoopMode));
   $('tic-sfx-loop-lane').onchange=updateTicLoopInputs;
   ['tic-sfx-base-note','tic-sfx-pitch-scale','tic-sfx-stereo-left','tic-sfx-stereo-right','tic-sfx-reverse','tic-sfx-loop-start','tic-sfx-loop-length'].forEach(id=>{$(id).onchange=()=>{if(!isTicAudio())return;const before=getResourceState();readTicSfxControls();writeSfx();recordSfxSnapshot(before);};});
@@ -1067,7 +1135,7 @@
   $('sfx-undo').onclick=undoSfx;$('sfx-redo').onclick=redoSfx;
   $('sfx-erase').onclick=()=>setSfxEraseActive(!sfxEraseActive);
   $('sfx-apply-all').onclick=()=>{commitSfxMutation(()=>currentSfx.notes.forEach(note=>{if(note.volume){note.waveform=selectedSfxInstrument;note.effect=selectedSfxEffect;}}));setSfxApplyAllPending(false);$('editor-announcer').textContent='Waveform and effect applied to all audible steps';};
-  [['sfx-pitch-canvas','pitch'],['sfx-volume-canvas','volume']].forEach(([id,channel])=>{const canvas=$(id),finish=()=>{if(sfxGestureBefore!==null)recordSfxSnapshot(sfxGestureBefore);sfxGestureBefore=null;lastSfxPoint=null;lastSfxVolumePoint=null;};canvas.addEventListener('pointerdown',event=>{stopPreview();sfxGestureBefore=getResourceState();lastSfxPoint=null;lastSfxVolumePoint=null;canvas.setPointerCapture(event.pointerId);paintSfx(event,channel);});canvas.addEventListener('pointermove',event=>{if(sfxGestureBefore!==null)paintSfx(event,channel);});canvas.addEventListener('pointerup',finish);canvas.addEventListener('pointercancel',finish);});
+  [['sfx-pitch-canvas','pitch'],['sfx-volume-canvas','volume']].forEach(([id,channel])=>{const canvas=$(id),finish=()=>{if(sfxGestureBefore!==null)recordSfxSnapshot(sfxGestureBefore);sfxGestureBefore=null;lastSfxPoint=null;lastSfxVolumePoint=null;};canvas.addEventListener('pointerdown',event=>{stopPreview();sfxGestureBefore=getResourceState();sfxConstraintNoticeShown=false;lastSfxPoint=null;lastSfxVolumePoint=null;canvas.setPointerCapture(event.pointerId);paintSfx(event,channel);});canvas.addEventListener('pointermove',event=>{if(sfxGestureBefore!==null)paintSfx(event,channel);});canvas.addEventListener('pointerup',finish);canvas.addEventListener('pointercancel',finish);});
   {
     const canvas=$('tic-waveform-canvas'),finish=()=>{if(ticWaveformGestureBefore!==null)recordSfxSnapshot(ticWaveformGestureBefore);ticWaveformGestureBefore=null;lastTicWaveformPoint=null;};
     canvas.addEventListener('pointerdown',event=>{if(!isTicAudio())return;stopPreview();ticWaveformGestureBefore=getResourceState();lastTicWaveformPoint=null;canvas.setPointerCapture(event.pointerId);paintTicWaveform(event);});
@@ -1075,11 +1143,15 @@
   }
   $('sfx-play').onclick=()=>previewSfx().catch(error=>notify(error.message));$('sfx-stop').onclick=()=>stopPreview();
   buildMusic();renderIcons();
-  $('music-preview-toggle').onclick=()=>{if(previewState?.kind?.startsWith('music'))stopPreview();else previewMusic(isTicAudio()?$('music-preview-scope').value==='track':$('music-preview-scope').value==='flow').catch(error=>notify(error.message));};
+  $('music-preview-toggle').onclick=()=>{if(previewState?.kind?.startsWith('music'))stopPreview();else previewMusic($('music-preview-scope').value==='flow').catch(error=>notify(error.message));};
+  const changeAudioBank=value=>{stopPreview();const banks=audioBankIds();currentAudioBank=banks.includes(+value)?+value:(banks[0]||0);currentTicTrack=0;currentMusicPattern=0;sfxUndo=[];sfxRedo=[];musicUndo=[];musicRedo=[];musicFlowPattern=null;configureAudioEditor();loadSfx();loadMusic();};
+  $('sfx-bank').onchange=()=>changeAudioBank($('sfx-bank').value);
+  $('music-bank').onchange=()=>changeAudioBank($('music-bank').value);
+  $('music-sequence').onchange=()=>{stopPreview();currentTicTrack=clamp(+$('music-sequence').value,0,musicSequenceCount()-1);currentMusicPattern=0;musicUndo=[];musicRedo=[];musicFlowPattern=null;loadMusic();};
   $('music-pattern-flow-close').onclick=()=>{musicFlowPattern=null;renderMusicPatternFlowMenu();};
   $('music-pattern-flow-start').onclick=()=>setMusicFlowRole('start');$('music-pattern-flow-end').onclick=()=>setMusicFlowRole('end');$('music-pattern-flow-stop').onclick=()=>setMusicFlowRole('stop');
   $('music-undo').onclick=undoMusic;$('music-redo').onclick=redoMusic;$('music-copy').onclick=()=>{musicClipboard=MusicEditor.clonePattern(musicAt(currentMusicPattern));updateMusicHistoryButtons();$('editor-announcer').textContent='Pattern copied';};
-  $('music-paste').onclick=()=>{if(!musicClipboard)return;commitMusicMutation(music=>{const pasted=MusicEditor.clonePattern(musicClipboard);music.flags=pasted.flags;music.channels=pasted.channels;});};$('music-clear').onclick=()=>commitMusicMutation(music=>{music.flags=0;music.channels.forEach(channel=>channel.enabled=false);});
+  $('music-paste').onclick=()=>{if(!musicClipboard)return;const pasted=MusicEditor.clonePattern(musicClipboard);if(isTicAudio()&&pasted.flags){const message='TIC-80 cannot encode PICO-8 per-pattern playback flow.';$('editor-announcer').textContent=message;notify(message);return;}commitMusicMutation(music=>{music.flags=pasted.flags;music.channels=pasted.channels;});};$('music-clear').onclick=()=>commitMusicMutation(music=>{music.flags=0;music.channels.forEach(channel=>channel.enabled=false);});
   function receive(value){
     const command=typeof value==='string'?JSON.parse(value):value;
     if(!command||typeof command.type!=='string')throw new TypeError('Invalid editor command');
@@ -1099,6 +1171,7 @@
       case 'setMode': setMode(command.mode);break;
       case 'selectCodeTab': selectCodeTab(command.index);break;
       case 'addCodeTab': addCodeTab(command.name);break;
+      case 'deleteCodeTab': deleteCodeTab(command.index,command.name);break;
       case 'openProject': openProject(command.id,!!command.discardCurrent);break;
       case 'playProject': playProject(command.id);break;
       case 'clearProject': clearProject();break;

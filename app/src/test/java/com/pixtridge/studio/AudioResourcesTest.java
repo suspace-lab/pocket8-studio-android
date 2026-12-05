@@ -193,6 +193,36 @@ public final class AudioResourcesTest {
                         && item.file.contains("/sound/4")));
     }
 
+    @Test public void tic80AuthoringLoweringReportsUnsupportedEffectsFlowAndProjectedPatterns()
+            throws Exception {
+        AudioResources defaults = new Tic80AudioAdapter().createDefault();
+        JSONObject sound = AudioResources.bank(defaults.sfx, 0)
+                .getJSONArray("sounds").getJSONObject(0);
+        sound.getJSONObject("lanes").put("effect", AudioResources.lane(
+                "effect-index", AudioResources.integers(30, 0), null));
+        sound.getJSONObject("lanes").getJSONObject("effect")
+                .getJSONArray("values").put(3, 2);
+        JSONObject musicBank = AudioResources.bank(defaults.music, 0);
+        musicBank.getJSONArray("sequences").getJSONObject(0)
+                .getJSONArray("frames").getJSONObject(0)
+                .getJSONObject("flow").put("stop", true);
+        JSONArray rows = musicBank.getJSONArray("patterns").getJSONObject(0)
+                .getJSONArray("rows");
+        rows.getJSONObject(1).put("note", 48).put("sfx", 0);
+
+        List<Diagnostic> diagnostics = new Tic80AudioAdapter().validate(
+                new AudioResources(defaults.sfx, defaults.music));
+        assertTrue(diagnostics.toString(), diagnostics.stream().anyMatch(item ->
+                "tic80.sfx.effect.unrepresentable".equals(item.code)
+                        && item.severity == Diagnostic.Severity.ERROR));
+        assertTrue(diagnostics.toString(), diagnostics.stream().anyMatch(item ->
+                "tic80.music.flow.unrepresentable".equals(item.code)
+                        && item.severity == Diagnostic.Severity.ERROR));
+        assertTrue(diagnostics.toString(), diagnostics.stream().anyMatch(item ->
+                "tic80.music.import.projection".equals(item.code)
+                        && item.severity == Diagnostic.Severity.WARNING));
+    }
+
     private static Tic80Cartridge.Chunk findChunk(Tic80Cartridge cartridge, int type,
             int bank) {
         for (Tic80Cartridge.Chunk chunk : cartridge.chunks()) {

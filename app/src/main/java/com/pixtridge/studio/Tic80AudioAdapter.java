@@ -140,8 +140,9 @@ final class Tic80AudioAdapter implements AudioTargetAdapter {
     @Override public String compileIntoCarrier(String carrier, AudioResources audio)
             throws JSONException {
         List<Diagnostic> diagnostics = validate(audio);
-        if (!diagnostics.isEmpty()) {
-            throw new JSONException(diagnostics.get(0).code + ": " + diagnostics.get(0).message);
+        Diagnostic error = firstError(diagnostics);
+        if (error != null) {
+            throw new JSONException(error.code + ": " + error.message);
         }
         Tic80Cartridge original = Tic80Target.deserialize(carrier);
         List<Tic80Cartridge.Chunk> chunks = new ArrayList<>();
@@ -324,6 +325,25 @@ final class Tic80AudioAdapter implements AudioTargetAdapter {
         validateLane(lanes, "volume", 0, 15, path, result);
         validateLane(lanes, "chord", 0, 15, path, result);
         validateLane(lanes, "finePitch", -8, 7, path, result);
+        JSONObject effects = lanes.optJSONObject("effect");
+        if (effects != null) {
+            JSONArray values = effects.getJSONArray("values");
+            for (int index = 0; index < values.length(); index++) {
+                if (values.getInt(index) != 0) {
+                    result.add(AudioResources.error("tic80.sfx.effect.unrepresentable",
+                            "TIC-80 cannot encode PICO-8 per-step SFX effects; clear effect at tick "
+                                    + index + ".", path));
+                    break;
+                }
+            }
+        }
+        JSONObject playbackLoop = AudioResources.optionalObject(sound, "playbackLoop");
+        if (playbackLoop != null && (playbackLoop.getInt("start") > 15
+                || playbackLoop.getInt("length") > 15)) {
+            result.add(AudioResources.error("tic80.sfx.playback_loop.unrepresentable",
+                    "TIC-80 lowering requires loop start and length to fit four-bit fields.",
+                    path));
+        }
     }
 
     private static void validateLane(JSONObject lanes, String name, int min, int max,
@@ -372,6 +392,16 @@ final class Tic80AudioAdapter implements AudioTargetAdapter {
                             "audio/music.json#bank/" + bankId + "/pattern/"
                                     + pattern.optInt("id")));
                 }
+                if (!isAuthoringPattern(pattern)) {
+                    result.add(new Diagnostic(Diagnostic.Severity.WARNING,
+                            "tic80.music.import.projection",
+                            "Imported TIC-80 tracker pattern " + pattern.optInt("id")
+                                    + " is preserved, but the unified editor shows its first "
+                                    + "playable SFX. Channel edits switch or allocate pattern "
+                                    + "references without rewriting this native pattern.",
+                            "audio/music.json#bank/" + bankId + "/pattern/"
+                                    + pattern.optInt("id"), null, null));
+                }
             }
             for (int index = 0; index < sequences.length(); index++) {
                 JSONObject sequence = sequences.getJSONObject(index);
@@ -384,8 +414,16 @@ final class Tic80AudioAdapter implements AudioTargetAdapter {
                                     + sequence.optInt("id")));
                 }
                 for (int frameIndex = 0; frameIndex < frames.length(); frameIndex++) {
-                    JSONArray channels = frames.getJSONObject(frameIndex)
-                            .getJSONArray("channels");
+                    JSONObject frame = frames.getJSONObject(frameIndex);
+                    JSONObject flow = frame.getJSONObject("flow");
+                    if (flow.getBoolean("loopStart") || flow.getBoolean("loopEnd")
+                            || flow.getBoolean("stop")) {
+                        result.add(AudioResources.error("tic80.music.flow.unrepresentable",
+                                "TIC-80 tracks cannot encode per-frame loop/start/stop flags.",
+                                "audio/music.json#bank/" + bankId + "/sequence/"
+                                        + sequence.optInt("id") + "/frame/" + frameIndex));
+                    }
+                    JSONArray channels = frame.getJSONArray("channels");
                     for (int channel = 0; channel < channels.length(); channel++) {
                         JSONObject source = channels.optJSONObject(channel);
                         if (source != null && (!"pattern".equals(source.optString("kind"))
@@ -613,6 +651,30 @@ final class Tic80AudioAdapter implements AudioTargetAdapter {
 
     private static boolean isZero(byte[] bytes) {
         for (byte value : bytes) if (value != 0) return false;
+        return true;
+    }
+
+    private static Diagnostic firstError(List<Diagnostic> diagnostics) {
+        for (Diagnostic diagnostic : diagnostics) {
+            if (diagnostic.severity == Diagnostic.Severity.ERROR) return diagnostic;
+        }
+        return null;
+    }
+
+    private static boolean isAuthoringPattern(JSONObject pattern) throws JSONException {
+        JSONObject extensions = pattern.optJSONObject("extensions");
+        if (extensions != null && extensions.optJSONObject("pixtridge.authoring") != null) {
+            return true;
+        }
+        JSONArray rows = pattern.getJSONArray("rows");
+        int playable = 0;
+        for (int index = 0; index < rows.length(); index++) {
+            JSONObject row = rows.getJSONObject(index);
+            boolean hasNote = row.opt("note") instanceof Number;
+            boolean hasCommand = !"none".equals(row.optString("command", "none"));
+            if (hasNote) playable++;
+            if (hasCommand || (hasNote && index != 0) || playable > 1) return false;
+        }
         return true;
     }
 

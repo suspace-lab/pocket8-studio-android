@@ -8,8 +8,21 @@ const picker = fs.readFileSync(new URL('../app/src/main/assets/editor/sprite-ban
 const sfxPicker = fs.readFileSync(new URL('../app/src/main/assets/editor/sfx-slot-picker.js', import.meta.url), 'utf8');
 const toolStrip = fs.readFileSync(new URL('../app/src/main/assets/editor/tool-strip.js', import.meta.url), 'utf8');
 
+const staticIds = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
+assert.equal(new Set(staticIds).size, staticIds.length, 'index.html must not contain duplicate ids');
+const generatedIds = [
+  ...['sprite-picker', 'map-sprite'].flatMap(prefix => ['bank', 'strip', 'toggle', 'grid'].map(suffix => `${prefix}-${suffix}`)),
+  ...['sfx-id', 'music-pattern', ...Array.from({length:4}, (_,index) => `music-channel-${index+1}-sfx`)]
+    .flatMap(prefix => ['trigger', 'value', 'menu', 'grid'].map(suffix => `${prefix}-${suffix}`)),
+];
+for (const id of generatedIds) {
+  assert.ok(!staticIds.includes(id), `generated component id conflicts with index.html: ${id}`);
+}
+assert.equal(new Set(generatedIds).size, generatedIds.length, 'component prefixes must generate unique ids');
+
 assert.doesNotMatch(html, /sprite-bank-label|sprite-current-card/);
-assert.match(html, /id="sprite-picker" class="sprite-only-controls"/);
+assert.match(html, /id="sprite-picker" aria-label="Sprite or label selector"/);
+assert.doesNotMatch(html, /id="sprite-surface-toggle"/);
 assert.match(html, /id="map-sprite-picker" class="map-sprite-picker"/);
 assert.match(html, /src="sprite-bank-picker\.js"/);
 assert.doesNotMatch(html, /map-bank-switch|map-tile-current|tile-picker/);
@@ -34,7 +47,7 @@ assert.match(html, /class="horizontal-choice-strip music-pattern-strip"/);
 assert.doesNotMatch(html, /id="music-pattern-(?:prev|next|title)"/);
 assert.doesNotMatch(html, /class="music-pattern-(?:heading|stepper)"/);
 assert.doesNotMatch(html, />\s*PATTERN\s*</);
-assert.match(css, /\.music-header\s*\{[^{}]*display:\s*grid;[^{}]*grid-template-columns:\s*minmax\(96px,\s*\.9fr\)\s+minmax\(0,\s*2\.1fr\)/);
+assert.match(css, /\.music-header\s*\{[^{}]*display:\s*grid;[^{}]*grid-template-columns:\s*minmax\(96px,\s*\.8fr\)\s+minmax\(88px,\s*1fr\)\s+minmax\(0,\s*2\.1fr\)/);
 assert.match(app, /musicPatternPicker=new SfxSlotPicker\(\$\('music-pattern-picker'\),\{prefix:'music-pattern',label:'Pattern'/);
 assert.match(app, /musicSfxPickers\[index\]=new SfxSlotPicker\(pickerRoot,\{prefix:'music-channel-'/);
 assert.match(app, /canvas=card\.querySelector\('\.music-channel-canvas'\)/);
@@ -142,19 +155,27 @@ assert.match(css, /\.tracker-volume-grid\s*\{[^{}]*grid-template-columns:\s*repe
 assert.match(css, /\.tracker-effect-grid\s*\{[^{}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
 assert.match(sfxPicker, /class SfxSlotPicker/);
 assert.match(sfxPicker, /this\.prefix=options\.prefix\|\|'sfx-slot'/);
-assert.match(sfxPicker, /this\.trigger\.id=this\.prefix\+'-trigger'/);
+assert.match(sfxPicker, /this\.trigger\.id=this\.claimId\('trigger'\)/);
+assert.match(sfxPicker, /this\.trigger\.setAttribute\('aria-controls',this\.menu\.id\)/);
 assert.match(sfxPicker, /this\.trigger\.onclick=\(\)=>this\.setOpen\(!this\.open\)/);
 assert.match(sfxPicker, /this\.grid\.append\(button\)/);
 assert.match(sfxPicker, /requestSelection\(value\)/);
 assert.match(sfxPicker, /global\.SfxSlotPicker=SfxSlotPicker/);
 assert.match(app, /new SfxSlotPicker\(\$\('sfx-slot-picker'\),\{prefix:'sfx-id'/);
-assert.match(html, /id="tic-sfx-controls"/);
-assert.match(html, /id="tic-sfx-loop-lane"[\s\S]*Waveform[\s\S]*Volume[\s\S]*Chord[\s\S]*Fine pitch/);
-assert.match(html, /id="tic-music-editor"/);
-assert.match(app, /function buildTicMusic\(\)/);
-assert.match(app, /function scheduleTicPattern\(/);
-assert.match(app, /AudioIR\.writeTicPattern/);
-assert.match(app, /AudioIR\.writeTicSequence/);
+assert.match(app, /\$\('tic-sfx-controls'\)\?\.classList\.add\('hidden'\)/);
+assert.match(app, /document\.querySelector\('\.pico-sfx-loop-control'\)\?\.classList\.remove\('hidden'\)/);
+assert.match(app, /document\.querySelectorAll\('\.pico-music-ui'\)\.forEach\(node=>node\.classList\.remove\('hidden'\)\)/);
+assert.match(app, /\$\('tic-music-editor'\)\?\.classList\.add\('hidden'\)/);
+assert.match(app, /musicPatternPicker\?\.setCount\(musicFrameCount\(\)\)/);
+assert.match(html, /id="music-sequence-control"/);
+assert.match(app, /function ticPitchBounds\(step\)\{return isTicAudio\(\)\?SfxEditor\.pitchWindow/);
+assert.match(app, /isTicAudio\(\)&&context\.kind==='effect'&&value!==0/);
+assert.match(app, /button\.disabled=unavailable;button\.title=unavailable\?'TIC-80 has no lossless mapping/);
+assert.match(app, /function ticLoopBounds\(start=0\)/);
+assert.match(app, /function approveTicLaneLoopOverride\(\)/);
+assert.doesNotMatch(app, /isDisabled:id=>isTicAudio\(\)&&id>=60/);
+assert.match(sfxPicker, /this\.isDisabled=options\.isDisabled/);
+assert.match(sfxPicker, /button\.disabled=disabled/);
 assert.match(app, /visualUndo=\[\];visualRedo=\[\]/);
 assert.match(app, /surfaceSelections\.sprite=null;surfaceSelections\.label=null;mapSelection=null/);
 assert.doesNotMatch(app, /PixtridgeCart|readResourceFlag|writeResourceFlag/);
@@ -169,9 +190,17 @@ assert.match(app, /items:sharedToolItems/g);
 assert.equal((app.match(/items:sharedToolItems/g)||[]).length,2);
 assert.match(app, /new PixtridgeGridCanvas\.Controller\(\$\('sprite-canvas'\)/);
 assert.match(app, /new PixtridgeGridCanvas\.Controller\(\$\('map-canvas'\)/);
-assert.match(app, /prefix:'sprite'/);
+assert.match(app, /prefix:'sprite-picker'/);
 assert.match(app, /prefix:'map-sprite'/);
 assert.match(picker, /class SpriteBankPicker/);
+assert.match(picker, /claimId\(suffix\)/);
+assert.match(picker, /document\.getElementById\(id\)/);
+assert.match(sfxPicker, /claimId\(suffix\)/);
+assert.match(sfxPicker, /document\.getElementById\(id\)/);
+assert.match(picker, /this\.labelOption\.textContent='Label'/);
+assert.match(picker, /this\.onSurfaceSelect\('label'\)/);
+assert.match(app, /onSurfaceSelect:setSpriteSurface/);
+assert.match(css, /\.sprite-picker\.label-selected \.sprite-picker-strip/);
 assert.match(picker, /buildChoices\(this\.strip,true\)/);
 assert.match(picker, /buildChoices\(this\.grid,false\)/);
 assert.match(app, /ensureSelectedSpriteVisible/);

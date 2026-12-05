@@ -6,16 +6,17 @@ audio resources. Their public JSON Schemas are:
 - `schemas/audio/pixtridge-sfx-v1.schema.json`
 - `schemas/audio/pixtridge-music-v1.schema.json`
 
-Both formats use stable numeric resource IDs, explicit target profiles, and
+Both formats use stable numeric resource IDs, explicit target capabilities, and
 semantic values. Platform cartridge bytes are produced only by the selected
-target compiler. A project remains bound to its declared target; the common
-schema does not imply automatic PICO-8/TIC-80 conversion.
+target compiler. Projects remain bound to their declared runtime target, while
+the editable authoring model and editor workflow are shared across targets.
 
 SFX lanes use semantic amplitude (zero is silent), enabled stereo channels,
 and named units. TIC-80's inverted volume/stereo bits are an encoder detail.
-Music channel sources are tagged as either `sfx` or `pattern`, allowing the
-PICO-8 frame model and TIC-80 tracker model to coexist without flattening
-either one.
+The authoritative authoring workflow is PICO-8-shaped: an SFX is a sequence of
+pitch/waveform/volume/effect steps, and a music frame selects up to four SFX.
+TIC-80 patterns, rows, macro lanes, and track packing are lowering products or
+preserved import metadata; they are not a second editor model.
 
 Unknown future or platform-specific data belongs in namespaced `extensions`
 objects. Unknown cartridge chunks and sections remain in the platform carrier
@@ -26,7 +27,7 @@ and are retained across import/edit/export.
 | Profile | SFX | Music |
 | --- | --- | --- |
 | `pico8-compatible` | 64 sounds, 32 ticks, absolute note/waveform/volume/effect lanes, one playback loop | one sequence, 64 frames, four SFX sources, explicit loop-start/loop-end/stop flow |
-| `tic80` | up to 8 banks, 64 sounds per bank, 30 ticks, 16 shared waveforms, base note, stereo, reverse chord, pitch scale, four independently looped lanes | up to 8 banks, 8 sequences, 16 frames, 60 patterns, 64 rows, four pattern sources and all native tracker commands |
+| `tic80` | up to 8 banks, 64 sounds per bank, 30 editable steps, 16 shared waveforms | up to 8 banks, 8 sequences, 16 editable frames and four SFX sources; the compiler lowers these to native patterns/tracks |
 
 Every rate is stored as an exact `numerator`/`denominator` pair in
 `steps-per-second`. Adapters reject rates that their target cannot encode;
@@ -83,8 +84,21 @@ disk. Java parses and validates the complete documents before saving. The
 editor keeps immutable whole-audio snapshots for Undo/Redo and its 700 ms
 autosave.
 
-PICO-8 keeps its existing frame workflow. TIC-80 exposes native 30-tick SFX,
-waveform editing, lane loops, stereo/reverse/pitch-scale controls, and the full
-track/frame/pattern/row tracker. Preview scheduling is profile-specific and is
-an editing aid; compiled playback in the target runtime remains the
-compatibility authority.
+Both targets use the same PICO-8-shaped SFX and music workflow. Capabilities
+change counts, ranges, banks, tick length, frame length, palettes, and other
+limits without changing the editor model. TIC-80 lowering is strict: an
+unrepresentable pitch span, effect, loop, pattern capacity, or flow operation
+produces a compile diagnostic instead of a silent approximation.
+
+Imported native TIC-80 tracker data remains in the lossless carrier. The editor
+projects it into the shared authoring model and reports complex patterns as a
+projection. If a channel still selects the projected SFX, its original pattern
+reference and every tracker row remain untouched. Changing the channel reuses a
+compatible simple pattern or allocates a blank/generated pattern; it never
+rewrites an imported complex pattern.
+
+Imported `reverseChord`, `pitchScale`, and independent TIC-80 lane loops also
+remain native baselines. Ordinary pitch, waveform, volume, and fine-pitch edits
+patch only the fields they require. Choosing a shared Playback Loop is an
+explicit destructive override of the independent lane loops and requires user
+confirmation in the TIC-80 editor.

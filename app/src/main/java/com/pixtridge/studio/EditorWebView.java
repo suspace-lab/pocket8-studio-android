@@ -76,6 +76,9 @@ final class EditorWebView extends WebView {
     void setMode(String mode) { send(command("setMode", "mode", mode)); }
     void selectCodeTab(int index) { send(command("selectCodeTab", "index", index)); }
     void addCodeTab(String name) { send(command("addCodeTab", "name", name)); }
+    void deleteCodeTab(int index, String name) {
+        send(command("deleteCodeTab", "index", index, "name", name));
+    }
     void openProject(String id, boolean discardCurrent) { send(command("openProject", "id", id, "discardCurrent", discardCurrent)); }
     void playProject(String id) { send(command("playProject", "id", id)); }
     void clearProject() { send(command("clearProject")); }

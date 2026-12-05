@@ -33,4 +33,13 @@ public final class EditorChromeLayoutTest {
         assertEquals(48, EditorChromeLayout.modeTabsHeight(true));
         assertEquals(36, EditorChromeLayout.statusBarHeight(true));
     }
+
+    @Test public void modeTabSwipeSettlesByFlingDirectionOrHalfwayPoint() {
+        assertTrue(EditorChromeLayout.settleModeTabsCollapsed(40, 54, -900f, 600f));
+        assertFalse(EditorChromeLayout.settleModeTabsCollapsed(10, 54, 900f, 600f));
+        assertTrue(EditorChromeLayout.settleModeTabsCollapsed(20, 54, 0f, 600f));
+        assertFalse(EditorChromeLayout.settleModeTabsCollapsed(30, 54, 0f, 600f));
+        assertEquals(0, EditorChromeLayout.clampModeTabsHeight(-8, 54));
+        assertEquals(54, EditorChromeLayout.clampModeTabsHeight(80, 54));
+    }
 }

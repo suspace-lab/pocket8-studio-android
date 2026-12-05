@@ -51,9 +51,9 @@ final class ProblemsPanel extends LinearLayout {
         IdeTheme.singleLine(title);
         IdeTheme.singleLine(count);
         count.setPadding(IdeTheme.dp(context, 10), 0, 0, 0);
-        TextView collapse = headerAction(R.drawable.ic_lucide_chevron_down,
+        View collapse = headerAction(R.drawable.ic_lucide_chevron_down,
                 "Collapse Problems panel", view -> collapse());
-        TextView close = headerAction(R.drawable.ic_lucide_x,
+        View close = headerAction(R.drawable.ic_lucide_x,
                 "Close Problems panel", view -> close());
         header.addView(title, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
         header.addView(count, new LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
@@ -162,10 +162,8 @@ final class ProblemsPanel extends LinearLayout {
         TextView secondary = text(problem.source + (problem.line > 0 ? " · main.lua" : ""), 11, IdeTheme.TEXT_MUTED, false);
         message.addView(primary);
         message.addView(secondary);
-        TextView arrow = text("", 22, IdeTheme.TEXT_SECONDARY, false);
-        arrow.setGravity(Gravity.CENTER);
-        IdeTheme.centeredIcon(arrow, R.drawable.ic_lucide_chevron_right, 18,
-                IdeTheme.TEXT_SECONDARY);
+        View arrow = IdeTheme.centeredIconView(getContext(),
+                R.drawable.ic_lucide_chevron_right, 18, IdeTheme.TEXT_SECONDARY);
         arrow.setContentDescription("Show problem details");
         arrow.setClickable(true);
         arrow.setFocusable(true);
@@ -269,15 +267,14 @@ final class ProblemsPanel extends LinearLayout {
         return "error".equals(problem.severity) ? IdeTheme.ERROR : "warning".equals(problem.severity) ? IdeTheme.WARNING : IdeTheme.ACCENT_PRIMARY_PRESSED;
     }
 
-    private TextView headerAction(int icon, String description, OnClickListener listener) {
-        TextView action = text("", 22, IdeTheme.TEXT_SECONDARY, false);
-        action.setGravity(Gravity.CENTER);
+    private View headerAction(int icon, String description, OnClickListener listener) {
+        FrameLayout action = IdeTheme.centeredIconView(
+                getContext(), icon, 20, IdeTheme.TEXT_SECONDARY);
         action.setContentDescription(description);
         action.setClickable(true);
         action.setFocusable(true);
         action.setBackground(IdeTheme.ripple(getContext(), IdeTheme.SURFACE_RAISED, 999));
         action.setOnClickListener(listener);
-        IdeTheme.centeredIcon(action, icon, 20, IdeTheme.TEXT_SECONDARY);
         return action;
     }
 

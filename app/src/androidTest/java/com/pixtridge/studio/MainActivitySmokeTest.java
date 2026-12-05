@@ -106,7 +106,7 @@ public final class MainActivitySmokeTest {
         onView(withContentDescription("Add project file")).perform(click());
         onView(isAssignableFrom(android.widget.EditText.class)).perform(replaceText("notes.md"));
         onView(withText("Create")).perform(click());
-        onView(withText("notes.md")).check(matches(isDisplayed()));
+        waitForVisibleText("notes.md");
     }
 
     @Test public void pictureInPictureRunKeepsEditorAvailableAndReloads() throws Exception {
@@ -218,8 +218,19 @@ public final class MainActivitySmokeTest {
         }
     }
 
-    @Test public void tic80ProjectExposesNativeSfxAndTrackerEditors() throws Exception {
+    @Test public void tic80ProjectUsesSharedSfxAndMusicEditorsWithTargetLimits()
+            throws Exception {
         waitForEditorReady();
+        onView(withContentDescription("Sound effect editor")).perform(click());
+        assertEditorJavascript(
+                "window.pixtridgeIde.request({type:'getDocument'}).resources.audio.sfx.profile.id!=='tic80'"
+                        + "&&document.getElementById('sfx-loop-start').max==='31'"
+                        + "&&[...document.querySelectorAll('#sfx-effects button')].every(button=>!button.disabled)");
+        onView(withContentDescription("Music editor")).perform(click());
+        assertEditorJavascript(
+                "(()=>{document.getElementById('music-channel-1-sfx-trigger').click();return "
+                        + "[...document.querySelectorAll('#music-channel-1-sfx-grid button')]"
+                        + ".filter(button=>+button.dataset.slotId>=60).every(button=>!button.disabled);})()");
         pressBack();
         final String projectName = "tic audio smoke";
         try {
@@ -241,17 +252,22 @@ public final class MainActivitySmokeTest {
             onView(withContentDescription("Sound effect editor")).perform(click());
             assertEditorJavascript(
                     "window.pixtridgeIde.request({type:'getDocument'}).resources.audio.sfx.profile.id==='tic80'"
-                            + "&&!document.getElementById('tic-sfx-controls').classList.contains('hidden')"
+                            + "&&document.getElementById('tic-sfx-controls').classList.contains('hidden')"
+                            + "&&!document.querySelector('.pico-sfx-loop-control').classList.contains('hidden')"
+                            + "&&document.getElementById('sfx-loop-start').max==='15'"
+                            + "&&[...document.querySelectorAll('#sfx-effects button')].slice(1).every(button=>button.disabled)"
                             + "&&document.getElementById('sfx-pitch-canvas').getAttribute('aria-label')"
                             + ".startsWith('30-step')");
 
             onView(withContentDescription("Music editor")).perform(click());
             assertEditorJavascript(
-                    "!document.getElementById('tic-music-editor').classList.contains('hidden')"
-                            + "&&document.querySelectorAll('.tic-music-frame').length===16"
-                            + "&&document.querySelectorAll('.tic-tracker-row').length===64"
-                            + "&&document.getElementById('tic-music-track').options.length===8"
-                            + "&&document.getElementById('tic-music-pattern').options.length===60");
+                    "(()=>{document.getElementById('music-channel-1-sfx-trigger').click();return "
+                            + "document.getElementById('tic-music-editor').classList.contains('hidden')"
+                            + "&&!document.getElementById('music-channels').classList.contains('hidden')"
+                            + "&&document.querySelectorAll('.music-pattern-slot:not(.hidden)').length===16"
+                            + "&&document.getElementById('music-sequence').options.length===8"
+                            + "&&[...document.querySelectorAll('#music-channel-1-sfx-grid button')]"
+                            + ".filter(button=>+button.dataset.slotId>=60).every(button=>!button.disabled);})()");
         } finally {
             ProjectStore store = new ProjectStore(
                     androidx.test.platform.app.InstrumentationRegistry
@@ -383,6 +399,32 @@ public final class MainActivitySmokeTest {
             if (result != null) return result;
         }
         return null;
+    }
+
+    private void waitForVisibleText(String expected) {
+        long deadline = SystemClock.uptimeMillis() + 5_000;
+        AtomicBoolean visible = new AtomicBoolean();
+        while (SystemClock.uptimeMillis() < deadline) {
+            activity.getScenario().onActivity(screen -> visible.set(
+                    hasVisibleText(screen.getWindow().getDecorView(), expected)));
+            if (visible.get()) return;
+            SystemClock.sleep(50);
+        }
+        throw new AssertionError("Text did not become visible: " + expected);
+    }
+
+    private boolean hasVisibleText(View view, String expected) {
+        if (view instanceof TextView
+                && expected.contentEquals(((TextView) view).getText())
+                && view.isShown()) {
+            return true;
+        }
+        if (!(view instanceof ViewGroup)) return false;
+        ViewGroup group = (ViewGroup) view;
+        for (int index = 0; index < group.getChildCount(); index++) {
+            if (hasVisibleText(group.getChildAt(index), expected)) return true;
+        }
+        return false;
     }
 
     private void assertSingleLine(String value) {

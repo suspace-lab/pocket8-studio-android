@@ -38,4 +38,15 @@ final class EditorChromeLayout {
     static int statusBarHeight(boolean compactChrome) {
         return compactChrome ? COMPACT_STATUS_BAR_DP : STATUS_BAR_DP;
     }
+
+    static int clampModeTabsHeight(int height, int expandedHeight) {
+        return Math.max(0, Math.min(Math.max(0, expandedHeight), height));
+    }
+
+    static boolean settleModeTabsCollapsed(int height, int expandedHeight,
+            float velocityY, float minimumFlingVelocity) {
+        if (velocityY <= -minimumFlingVelocity) return true;
+        if (velocityY >= minimumFlingVelocity) return false;
+        return clampModeTabsHeight(height, expandedHeight) < expandedHeight / 2f;
+    }
 }

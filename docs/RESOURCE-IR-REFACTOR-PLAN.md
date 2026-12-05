@@ -138,10 +138,13 @@ profile; visual and code resources need equivalent structured capabilities.
 
 ## 3. Locked design decisions
 
-### 3.1 Project target remains fixed
+### 3.1 Project target remains fixed; authoring semantics are shared
 
-A shared IR does not imply automatic PICO-8 ↔ TIC-80 conversion. Each document
-contains a target `profile`, and each compiler accepts only its own profile.
+A project keeps a fixed runtime target, but target profiles may only constrain
+capabilities such as counts, dimensions, ranges, banks, and encodable effects.
+They must not select a different editor or authoring model. Each compiler lowers
+the shared authoring resources to its own cartridge representation and rejects
+unrepresentable values explicitly.
 
 ### 3.2 Platform packing is forbidden in source documents
 

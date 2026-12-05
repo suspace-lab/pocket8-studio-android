@@ -2,6 +2,8 @@ package com.pixtridge.studio;
 
 import android.os.SystemClock;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ImageView;
 
 import androidx.test.ext.junit.rules.ActivityScenarioRule;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -26,7 +28,11 @@ public final class UiGeometryContractTest {
 
     @Test public void editorAndProjectActionsMeetTouchTargetContract() {
         waitForEditorReady();
+        activity.getScenario().onActivity(screen -> screen.setRunModeForTesting("play"));
         assertMinimumTouchTarget("Run cart", 44);
+        assertCenteredIcon("Choose run mode. Current mode: play");
+        assertCenteredIcon("Back");
+        assertCenteredIcon("More IDE actions");
         assertMinimumTouchTarget("Code editor, selected", 44);
         assertMinimumTouchTarget("Sprite editor", 44);
         assertMinimumTouchTarget("Map editor", 44);
@@ -65,6 +71,24 @@ public final class UiGeometryContractTest {
                 view.getWidth() >= minimumPx - 1);
         assertTrue(view.getContentDescription() + " height is below " + minimumDp + "dp",
                 view.getHeight() >= minimumPx - 1);
+    }
+
+    private void assertCenteredIcon(String description) {
+        onView(withContentDescription(description)).check((view, error) -> {
+            if (error != null) throw error;
+            assertTrue(description + " must use an icon container",
+                    view instanceof ViewGroup);
+            ViewGroup container = (ViewGroup) view;
+            assertEquals(description + " must contain exactly one icon",
+                    1, container.getChildCount());
+            View icon = container.getChildAt(0);
+            assertTrue(description + " child must be an ImageView",
+                    icon instanceof ImageView);
+            assertTrue(description + " icon is not horizontally centered",
+                    Math.abs(icon.getLeft() + icon.getRight() - container.getWidth()) <= 1);
+            assertTrue(description + " icon is not vertically centered",
+                    Math.abs(icon.getTop() + icon.getBottom() - container.getHeight()) <= 1);
+        });
     }
 
     private void waitForEditorReady() {

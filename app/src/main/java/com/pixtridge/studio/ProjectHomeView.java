@@ -87,7 +87,7 @@ final class ProjectHomeView extends LinearLayout {
         search.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         search.setPadding(dp(10), 0, dp(8), 0);
         searchBox.addView(search, new LayoutParams(0, LayoutParams.MATCH_PARENT, 1));
-        TextView clear = iconButton(R.drawable.ic_lucide_x, "Clear project search");
+        View clear = iconButton(R.drawable.ic_lucide_x, "Clear project search");
         clear.setOnClickListener(view -> search.setText(""));
         clearSearch = clear;
         searchBox.addView(clear, new LayoutParams(dp(44), LayoutParams.MATCH_PARENT));
@@ -240,11 +240,11 @@ final class ProjectHomeView extends LinearLayout {
         identity.addView(metadata, new LayoutParams(LayoutParams.MATCH_PARENT, dp(22)));
         foreground.addView(identity, new LayoutParams(0, LayoutParams.MATCH_PARENT, 1));
 
-        TextView play = iconButton(R.drawable.ic_lucide_play,
+        View play = iconButton(R.drawable.ic_lucide_play,
                 "Play project " + project.name);
         play.setOnClickListener(view -> listener.onPlayProject(project.id));
         foreground.addView(play, new LayoutParams(dp(44), LayoutParams.MATCH_PARENT));
-        TextView menu = iconButton(R.drawable.ic_lucide_ellipsis_vertical,
+        View menu = iconButton(R.drawable.ic_lucide_ellipsis_vertical,
                 "Manage project " + project.name);
         menu.setOnClickListener(view -> listener.onShowProjectMenu(project, view));
         foreground.addView(menu, new LayoutParams(dp(44), LayoutParams.MATCH_PARENT));
@@ -329,14 +329,13 @@ final class ProjectHomeView extends LinearLayout {
         return action;
     }
 
-    private TextView iconButton(int resource, String description) {
-        TextView button = new TextView(getContext());
-        button.setGravity(Gravity.CENTER);
+    private View iconButton(int resource, String description) {
+        FrameLayout button = IdeTheme.centeredIconView(
+                getContext(), resource, 19, IdeTheme.TEXT_SECONDARY);
         button.setContentDescription(description);
         button.setClickable(true);
         button.setFocusable(true);
         button.setBackground(IdeTheme.ripple(getContext(), android.graphics.Color.TRANSPARENT, 999));
-        IdeTheme.centeredIcon(button, resource, 19, IdeTheme.TEXT_SECONDARY);
         return button;
     }
 

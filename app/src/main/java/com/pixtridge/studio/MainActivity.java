@@ -3,6 +3,7 @@ package com.pixtridge.studio;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.annotation.SuppressLint;
+import android.animation.ValueAnimator;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
@@ -10,6 +11,7 @@ import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
@@ -24,11 +26,15 @@ import android.text.TextWatcher;
 import android.text.format.DateUtils;
 import android.view.Gravity;
 import android.view.Menu;
+import android.view.MotionEvent;
 import android.view.SubMenu;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
+import android.view.VelocityTracker;
 import android.view.WindowInsets;
 import android.view.ContextThemeWrapper;
+import android.view.animation.DecelerateInterpolator;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -65,6 +71,7 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
     private static final String STATE_SELECTION_FROM = "ide.selection.from";
     private static final String STATE_SELECTION_TO = "ide.selection.to";
     private static final String STATE_SCROLL = "ide.scroll";
+    private static final String STATE_MODE_TABS_COLLAPSED = "ide.mode.tabs.collapsed";
     private static final String RUN_PREFERENCES = "com.pixtridge.studio.RUN";
     private static final String RUN_MODE_KEY = "mode";
     private static final String RUN_MODE_PLAY = "play";
@@ -94,13 +101,23 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
     private TextView projectTitle;
     private TextView saveStatus;
     private LinearLayout runButton;
-    private TextView runModeButton;
+    private View runModeButton;
     private TextView runLabel;
     private ProgressBar runProgress;
     private PopupMenu runModePopup;
     private boolean keyboardVisible;
     private int systemTopInset;
     private int systemBottomInset;
+    private boolean modeTabsCollapsed;
+    private int modeTabsExpandedHeight;
+    private ValueAnimator modeTabsAnimator;
+    private VelocityTracker modeTabsVelocity;
+    private boolean trackingModeTabsGesture;
+    private boolean draggingModeTabs;
+    private boolean modeTabsGestureStartedCollapsed;
+    private float modeTabsGestureDownX;
+    private float modeTabsGestureDownY;
+    private int modeTabsGestureStartHeight;
     private final EditorSessionState session = new EditorSessionState();
     private final List<EditorProblem> problems = new ArrayList<>();
     private String uiReviewTarget;
@@ -111,8 +128,12 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
         super.onCreate(state);
         getWindow().setStatusBarColor(IdeTheme.BACKGROUND_APP);
         getWindow().setNavigationBarColor(IdeTheme.BACKGROUND_APP);
-        if (state != null) session.restore(state.getString(STATE_MODE, "code"),
-                state.getInt(STATE_SELECTION_FROM), state.getInt(STATE_SELECTION_TO), state.getInt(STATE_SCROLL));
+        if (state != null) {
+            session.restore(state.getString(STATE_MODE, "code"),
+                    state.getInt(STATE_SELECTION_FROM), state.getInt(STATE_SELECTION_TO),
+                    state.getInt(STATE_SCROLL));
+            modeTabsCollapsed = state.getBoolean(STATE_MODE_TABS_COLLAPSED, false);
+        }
         store = new ProjectStore(this);
         targets = new ConsoleTargets(store.defaultCart());
         runMode = getSharedPreferences(RUN_PREFERENCES, MODE_PRIVATE)
@@ -260,7 +281,7 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(8), dp(6), dp(8), dp(6));
         bar.setBackgroundColor(IdeTheme.BACKGROUND_APP);
-        TextView back = iconButton(R.drawable.ic_lucide_arrow_left, "Back", view -> handleBack());
+        View back = iconButton(R.drawable.ic_lucide_arrow_left, "Back", view -> handleBack());
         bar.addView(back, new LinearLayout.LayoutParams(dp(48), ViewGroup.LayoutParams.MATCH_PARENT));
 
         LinearLayout identity = new LinearLayout(this);
@@ -331,7 +352,7 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
         runParams.setMarginEnd(dp(4));
         bar.addView(runGroup, runParams);
 
-        TextView overflow = iconButton(R.drawable.ic_lucide_ellipsis_vertical, "More IDE actions", this::showOverflowMenu);
+        View overflow = iconButton(R.drawable.ic_lucide_ellipsis_vertical, "More IDE actions", this::showOverflowMenu);
         bar.addView(overflow, new LinearLayout.LayoutParams(dp(48), ViewGroup.LayoutParams.MATCH_PARENT));
         return bar;
     }
@@ -380,7 +401,8 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
         HorizontalScrollView scroll = new HorizontalScrollView(this);
         scroll.setHorizontalScrollBarEnabled(false);
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(IdeTheme.SURFACE_PRIMARY);
+        scroll.setBackground(IdeTheme.bottomBorder(
+                this, IdeTheme.SURFACE_PRIMARY, IdeTheme.BORDER_STRONG));
         fileTabsRow = new LinearLayout(this);
         fileTabsRow.setGravity(Gravity.BOTTOM);
         fileTabsRow.setPadding(0, dp(5), dp(8), 0);
@@ -398,15 +420,22 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
             final int selectedIndex = index;
             boolean selected = index == current;
             TextView tab = fileTab(name, selected);
-            tab.setContentDescription((selected ? "Current file " : "Open file ") + name);
+            boolean requiredEntryFile = "main.lua".equalsIgnoreCase(name);
+            tab.setContentDescription((selected ? "Current file " : "Open file ") + name
+                    + (requiredEntryFile
+                    ? ". Required entry file; cannot be deleted"
+                    : ". Long press to delete"));
             tab.setOnClickListener(view -> editor.selectCodeTab(selectedIndex));
+            tab.setOnLongClickListener(view -> {
+                confirmDeleteCodeFile(selectedIndex, name, count);
+                return true;
+            });
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(selected ? 47 : 42));
-            if (index > 0) params.setMarginStart(dp(4));
-            if (!selected) params.bottomMargin = dp(5);
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(47));
+            if (index > 0) params.setMarginStart(dp(-1));
             fileTabsRow.addView(tab, params);
         }
-        TextView add = fileTabAddButton();
+        View add = fileTabAddButton();
         add.setContentDescription("Add project file");
         add.setOnClickListener(view -> promptNewCodeFile(currentProject == null ? null : currentProject.id));
         LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(dp(44), dp(47));
@@ -1100,6 +1129,29 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
         });
     }
 
+    private void confirmDeleteCodeFile(int index, String name, int fileCount) {
+        if ("main.lua".equalsIgnoreCase(name)) {
+            showMessage("main.lua is the required entry file and cannot be deleted");
+            return;
+        }
+        if (fileCount <= 1) {
+            showMessage("A project must contain at least one file");
+            return;
+        }
+        hideKeyboard();
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Delete “" + name + "”?")
+                .setMessage("This permanently removes this file from the project. "
+                        + "This cannot be undone.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Delete", (ignored, which) ->
+                        editor.deleteCodeTab(index, name))
+                .create();
+        dialog.setOnShowListener(ignored ->
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(IdeTheme.ERROR));
+        dialog.show();
+    }
+
     private void promptRename() {
         if (currentProject == null) return;
         prompt("Rename project", currentProject.name, "Rename", name -> {
@@ -1604,9 +1656,17 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
             topAppBar.setPadding(dp(8), dp(compactChrome ? 4 : 6), dp(8), dp(compactChrome ? 4 : 6));
         }
         if (modeTabs != null) {
+            if (modeTabsAnimator != null) {
+                modeTabsAnimator.cancel();
+                modeTabsAnimator = null;
+            }
             if (editorVisible) modeTabs.setVisibility(imeFocusMode ? View.GONE : View.VISIBLE);
             modeTabs.setCompact(compactChrome);
-            updateHeight(modeTabs, EditorChromeLayout.modeTabsHeight(compactChrome));
+            modeTabsExpandedHeight = dp(EditorChromeLayout.modeTabsHeight(compactChrome));
+            if (!imeFocusMode) {
+                setModeTabsHeight(modeTabsCollapsed ? 0 : modeTabsExpandedHeight);
+                updateModeTabsAccessibility();
+            }
         }
         if (fileTabs != null) {
             fileTabs.setVisibility(EditorChromeLayout.showFileTabs(session.mode, compactChrome)
@@ -1641,6 +1701,152 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
 
     private boolean isCompactHeight() {
         return EditorChromeLayout.isCompactHeight(getResources().getConfiguration().screenHeightDp);
+    }
+
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        observeModeTabsGesture(event);
+        return super.dispatchTouchEvent(event);
+    }
+
+    private void observeModeTabsGesture(MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                if (!canStartModeTabsGesture(event.getRawX(), event.getRawY())) return;
+                if (modeTabsAnimator != null) modeTabsAnimator.cancel();
+                recycleModeTabsVelocity();
+                modeTabsVelocity = VelocityTracker.obtain();
+                modeTabsVelocity.addMovement(event);
+                trackingModeTabsGesture = true;
+                draggingModeTabs = false;
+                modeTabsGestureStartedCollapsed = modeTabsCollapsed;
+                modeTabsGestureDownX = event.getRawX();
+                modeTabsGestureDownY = event.getRawY();
+                modeTabsGestureStartHeight = modeTabs.getLayoutParams().height;
+                break;
+            case MotionEvent.ACTION_POINTER_DOWN:
+                cancelModeTabsGesture();
+                break;
+            case MotionEvent.ACTION_MOVE:
+                if (!trackingModeTabsGesture) return;
+                if (event.getPointerCount() != 1) {
+                    cancelModeTabsGesture();
+                    return;
+                }
+                modeTabsVelocity.addMovement(event);
+                float dx = event.getRawX() - modeTabsGestureDownX;
+                float dy = event.getRawY() - modeTabsGestureDownY;
+                int touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
+                if (!draggingModeTabs) {
+                    if (Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy)) {
+                        cancelModeTabsGesture();
+                        return;
+                    }
+                    if (Math.abs(dy) <= touchSlop || Math.abs(dy) <= Math.abs(dx)) return;
+                    draggingModeTabs = true;
+                }
+                setModeTabsHeight(EditorChromeLayout.clampModeTabsHeight(
+                        modeTabsGestureStartHeight + Math.round(dy), modeTabsExpandedHeight));
+                break;
+            case MotionEvent.ACTION_UP:
+                if (!trackingModeTabsGesture) return;
+                modeTabsVelocity.addMovement(event);
+                if (draggingModeTabs) {
+                    modeTabsVelocity.computeCurrentVelocity(1000);
+                    boolean collapse = EditorChromeLayout.settleModeTabsCollapsed(
+                            modeTabs.getLayoutParams().height, modeTabsExpandedHeight,
+                            modeTabsVelocity.getYVelocity(),
+                            Math.max(ViewConfiguration.get(this).getScaledMinimumFlingVelocity(),
+                                    dp(600)));
+                    finishModeTabsGesture(collapse);
+                } else {
+                    cancelModeTabsGesture();
+                }
+                break;
+            case MotionEvent.ACTION_CANCEL:
+                cancelModeTabsGesture();
+                break;
+            default:
+                break;
+        }
+    }
+
+    private boolean canStartModeTabsGesture(float rawX, float rawY) {
+        if (modeTabs == null || editorColumn == null || modeTabsExpandedHeight <= 0
+                || modeTabs.getVisibility() != View.VISIBLE
+                || editorColumn.getVisibility() != View.VISIBLE) return false;
+        Rect bounds = new Rect();
+        if (editorColumn.getGlobalVisibleRect(bounds)
+                && bounds.contains((int) rawX, (int) rawY)) return true;
+        return modeTabs.getGlobalVisibleRect(bounds)
+                && bounds.contains((int) rawX, (int) rawY);
+    }
+
+    private void finishModeTabsGesture(boolean collapse) {
+        recycleModeTabsVelocity();
+        trackingModeTabsGesture = false;
+        draggingModeTabs = false;
+        animateModeTabs(collapse);
+    }
+
+    private void cancelModeTabsGesture() {
+        if (!trackingModeTabsGesture) return;
+        recycleModeTabsVelocity();
+        trackingModeTabsGesture = false;
+        draggingModeTabs = false;
+        animateModeTabs(modeTabsGestureStartedCollapsed);
+    }
+
+    private void recycleModeTabsVelocity() {
+        if (modeTabsVelocity == null) return;
+        modeTabsVelocity.recycle();
+        modeTabsVelocity = null;
+    }
+
+    private void animateModeTabs(boolean collapse) {
+        modeTabsCollapsed = collapse;
+        if (modeTabsAnimator != null) modeTabsAnimator.cancel();
+        int start = modeTabs.getLayoutParams().height;
+        int end = collapse ? 0 : modeTabsExpandedHeight;
+        if (!collapse) {
+            modeTabs.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            modeTabs.setAlpha(1f);
+        }
+        if (start == end) {
+            setModeTabsHeight(end);
+            updateModeTabsAccessibility();
+            return;
+        }
+        modeTabsAnimator = ValueAnimator.ofInt(start, end);
+        modeTabsAnimator.setDuration(IdeTheme.motionDuration(this, 220));
+        modeTabsAnimator.setInterpolator(new DecelerateInterpolator());
+        modeTabsAnimator.addUpdateListener(animation ->
+                setModeTabsHeight((Integer) animation.getAnimatedValue()));
+        modeTabsAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator animation) {
+                if (animation != modeTabsAnimator) return;
+                modeTabsAnimator = null;
+                updateModeTabsAccessibility();
+            }
+        });
+        modeTabsAnimator.start();
+    }
+
+    private void setModeTabsHeight(int height) {
+        ViewGroup.LayoutParams params = modeTabs.getLayoutParams();
+        int clamped = EditorChromeLayout.clampModeTabsHeight(height, modeTabsExpandedHeight);
+        if (params.height != clamped) {
+            params.height = clamped;
+            modeTabs.setLayoutParams(params);
+        }
+        modeTabs.setAlpha(modeTabsExpandedHeight == 0 ? 0f
+                : Math.min(1f, clamped / (modeTabsExpandedHeight * .72f)));
+    }
+
+    private void updateModeTabsAccessibility() {
+        modeTabs.setImportantForAccessibility(modeTabsCollapsed
+                ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                : View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        modeTabs.setAlpha(modeTabsCollapsed ? 0f : 1f);
     }
 
     private void updateHeight(View view, int heightDp) {
@@ -1695,22 +1901,28 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
         if (manager != null) manager.hideSoftInputFromWindow(editor.getWindowToken(), 0);
     }
 
-    private TextView iconButton(int icon, String description, View.OnClickListener listener) {
-        TextView button = new TextView(this);
-        button.setGravity(Gravity.CENTER);
+    private View iconButton(int icon, String description, View.OnClickListener listener) {
+        FrameLayout button = IdeTheme.centeredIconView(
+                this, icon, 22, IdeTheme.TEXT_PRIMARY);
         button.setContentDescription(description);
         button.setClickable(true);
         button.setFocusable(true);
         button.setBackground(IdeTheme.ripple(this, IdeTheme.BACKGROUND_APP, 999));
         button.setOnClickListener(listener);
-        IdeTheme.text(button, 20, IdeTheme.TEXT_PRIMARY, false);
-        IdeTheme.centeredIcon(button, icon, 22, IdeTheme.TEXT_PRIMARY);
         return button;
     }
 
-    private TextView iconPill(int icon, boolean selected) {
-        TextView view = pill("", selected);
-        IdeTheme.centeredIcon(view, icon, 20, selected ? IdeTheme.TEXT_PRIMARY : IdeTheme.TEXT_SECONDARY);
+    private View iconPill(int icon, boolean selected) {
+        FrameLayout view = IdeTheme.centeredIconView(this, icon, 20,
+                selected ? IdeTheme.TEXT_PRIMARY : IdeTheme.TEXT_SECONDARY);
+        view.setMinimumWidth(dp(44));
+        view.setMinimumHeight(dp(44));
+        view.setClickable(true);
+        view.setFocusable(true);
+        view.setSelected(selected);
+        view.setBackground(IdeTheme.ripple(this,
+                selected ? IdeTheme.SURFACE_RAISED : IdeTheme.SURFACE_CONTROL,
+                IdeTheme.RADIUS_SMALL));
         return view;
     }
 
@@ -1724,20 +1936,21 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
         view.setClickable(true);
         view.setFocusable(true);
         view.setSelected(selected);
-        view.setBackground(selected
-                ? IdeTheme.connectedTabRipple(this, IdeTheme.BACKGROUND_EDITOR, 14, 10)
-                : IdeTheme.ripple(this, IdeTheme.SURFACE_CONTROL, IdeTheme.RADIUS_SMALL));
-        IdeTheme.text(view, 12, selected ? IdeTheme.TEXT_PRIMARY : IdeTheme.TEXT_SECONDARY, selected);
+        view.setBackground(IdeTheme.topRoundedTabRipple(this,
+                selected ? IdeTheme.BACKGROUND_EDITOR : IdeTheme.SURFACE_PRIMARY,
+                selected ? IdeTheme.BORDER_SUBTLE : IdeTheme.BORDER_STRONG,
+                12, selected));
+        IdeTheme.text(view, 12,
+                selected ? IdeTheme.TEXT_PRIMARY : IdeTheme.TEXT_SECONDARY, false);
         return view;
     }
 
-    private TextView fileTabAddButton() {
-        TextView view = new TextView(this);
-        view.setGravity(Gravity.CENTER);
+    private View fileTabAddButton() {
+        FrameLayout view = IdeTheme.centeredIconView(
+                this, R.drawable.ic_lucide_plus, 20, IdeTheme.TEXT_SECONDARY);
         view.setClickable(true);
         view.setFocusable(true);
-        view.setBackground(IdeTheme.ripple(this, IdeTheme.SURFACE_PRIMARY, 999));
-        IdeTheme.centeredIcon(view, R.drawable.ic_lucide_plus, 20, IdeTheme.TEXT_SECONDARY);
+        view.setBackground(IdeTheme.ripple(this, android.graphics.Color.TRANSPARENT, 999));
         return view;
     }
 
@@ -1796,6 +2009,7 @@ public final class MainActivity extends Activity implements EditorBridge.Host {
         output.putInt(STATE_SELECTION_FROM, session.selectionFrom);
         output.putInt(STATE_SELECTION_TO, session.selectionTo);
         output.putInt(STATE_SCROLL, session.scrollTop);
+        output.putBoolean(STATE_MODE_TABS_COLLAPSED, modeTabsCollapsed);
         super.onSaveInstanceState(output);
     }
 
